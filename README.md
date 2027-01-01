@@ -1,6 +1,6 @@
 # 日本动画历年碟片销量归档（Enban Uriage Archive）
 
-> 收录 **4,345** 部作品卷均汇总、**34,461** 条分卷记录、**2,025** 张一手 Oricon 榜单（2011–2026 周榜、2009–2026 半年榜／年榜，以及 **2000-04 至 2022-01 全史 302 期 Newtype 月榜**）。
+> 收录 **4,343** 部作品卷均汇总、**34,461** 条分卷记录、**2,025** 张一手 Oricon 榜单（2011–2026 周榜、2009–2026 半年榜／年榜，以及 **2000-04 至 2022-01 全史 302 期 Newtype 月榜**）。
 >
 > - 在线主站：https://enbanuriage.top/
 > - 2027 实时日亚动画 Pt 追踪站：https://enbanuriage.top/pt
@@ -42,7 +42,7 @@
 | 接口 | GitHub Pages 地址 | 说明 |
 | --- | --- | --- |
 | 元信息 | `https://haoxiongliu.github.io/enban-uriage-archive/api/meta.json` | 数据更新日期、总数与分类统计 |
-| 全量速查表 | `https://haoxiongliu.github.io/enban-uriage-archive/api/summary.json` | 全 4,345 部作品紧凑 JSON（含中/日文名、先发/含后发/系列榜卷均、全年代/年度排名、核查状态与直达链接） |
+| 全量速查表 | `https://haoxiongliu.github.io/enban-uriage-archive/api/summary.json` | 全 4,343 部作品紧凑 JSON（含中/日文名、先发/含后发/系列榜卷均、全年代/年度排名、核查状态与直达链接） |
 | 全年代 TV TOP500 | `https://haoxiongliu.github.io/enban-uriage-archive/api/top500.json` | 全年代 TV 常规番先发＋后发卷均前 500 名 |
 | 按年分片 | `https://haoxiongliu.github.io/enban-uriage-archive/api/by-year/2026.json` | 按年份拆分的极简 JSON（单年仅数 KB） |
 
@@ -58,11 +58,11 @@
 ├── cloud/kv/                   # 全年代 TV TOP30 KV 封面（30 张 WebP）
 ├── api/                        # 面向脚本 / 机器人的静态 JSON API
 │   ├── meta.json               # 统计摘要与接口列表
-│   ├── summary.json            # 全 4,345 部作品紧凑速查索引
+│   ├── summary.json            # 全 4,343 部作品紧凑速查索引
 │   ├── top500.json             # 全年代 TV TOP500
 │   └── by-year/<YYYY>.json     # 按年分片 JSON
 ├── data/                       # 开放结构化数据（UTF-8，可直接用 Excel / Python 分析或自行建库）
-│   ├── 历年销量.csv            # 4,345 部作品卷均汇总（先发 / 含后发 / 计入系列榜 / 核查状态）
+│   ├── 历年销量.csv            # 4,343 部作品卷均汇总（先发 / 含后发 / 计入系列榜 / 核查状态）
 │   ├── 分卷明细.csv            # 18,806 条先发分卷初动、累计与榜单出处
 │   ├── 后发版本.csv            # 800+ 条 BD-BOX / DVD-BOX / 再版增量与核查记录
 │   ├── nt_monthly.json         # Newtype Oricon 实卖月榜全史（BD 2009-12~2022-01 146 期 + DVD 2000-04~2013-03 156 期）

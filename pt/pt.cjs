@@ -256,7 +256,8 @@ const DEFAULT_SEEDS = [
   },
 ];
 
-const NOISE_TITLE_RE = /(?:live\s+tour|dome\s+tour|arena\s+tour|world\s+tour|concert\s+20\d\d|special\s+live|anniversary\s+live|舞台『|ミュージカル|旅猿|ゲームセンターcx|おかあさんといっしょ|クリスマスの約束|birthday\s+celebration|ライヴ・アット・武道館)/i;
+const NOISE_TITLE_RE = /(?:live\s+tour|dome\s+tour|arena\s+tour|world\s+tour|concert\s+20\d\d|premium\s+concert|special\s+live|anniversary\s+live|cast\s+live|colorful\s+live|stadium\s+live|love\s*[?？♥♡]\s*live|周年記念\s*live|live\s+blu-?ray|live\s+dvd|festival\s+20\d\d|fes\.?\s*20\d\d|animelo\s+summer\s+live|マジカルミライ|the\s+stage|the\s+dramalogue|舞台『|舞台「|ミュージカル|朗読劇|旅猿|ゲームセンターcx|おかあさんといっしょ|クリスマスの約束|birthday\s+celebration|ライヴ・アット・武道館|声優.*イベント|ファンミーティング|この商品はdvdではございません|アニバーサリーブック)/i;
+const NON_JP_ANIME_RE = /(?:ディズニー|disney|ピクサー|pixar|ドリームワークス|dreamworks|イルミネーション|illumination|マーベル|marvel|ミニオンズ?|minions|ズートピア|zootopia|アナと雪の女王|トイ・?ストーリー|ファインディング・?ニモ|インサイド・?ヘッド|モアナ|リメンバー・?ミー|ベイマックス|スパイダーバース|シュレック|カンフー・?パンダ|パウ・?パトロール|paw\s*patrol|おさるのジョージ|きかんしゃトーマス|トムとジェリー|スポンジ・?ボブ|ペッパピッグ|ブルーイ|bluey|スヌーピー|セサミストリート|バービー|トランスフォーマー\/one|野生の島のロズ|星つなぎのエリオ|長ぐつをはいたネコ|怪盗グルー|ザ・?スーパーマリオ(?:ブラザーズ|ギャラクシー)・?ムービー|ロボット・?ドリームズ)/i;
 const VOL1_OR_BOX_RE = /(?:第?\s*0?1\s*巻|vol\.?\s*0?1(?:\b|[^\d])|(?<![\d.])1\s*[\(（\[]|上巻|blu-?ray\s*box(?!\s*[2-9])|dvd\s*box(?!\s*[2-9])|box\s*0?1(?:\b|[^\d]))/i;
 const LATER_VOL_RE = /(?:第?\s*[2-9]\s*巻|第?\s*1\d\s*巻|vol\.?\s*[2-9]\b|vol\.?\s*1\d\b|下巻|中巻|box\s*[2-9]\b)/i;
 
@@ -764,9 +765,17 @@ function createPtService(options = {}) {
       if (!ASIN_RE.test(asin) || !Number.isInteger(rank) || rank < 1 || rank > 1_000_000) continue;
 
       let disc = state.discs[asin];
-      const wlHit = matchWhitelist(raw.title || disc?.title || '');
+      const rawTitle = raw.title || disc?.title || '';
+      const rawTitleNfkc = String(rawTitle).normalize('NFKC');
+      const wlHit = matchWhitelist(rawTitle);
+      // Auto-accept non-whitelist Japanese anime ONLY from anime_new_releases (avoids 2014 Ghibli classics in anime_bestsellers)
+      // or product_page with explicit release_date within <= release + 7d.
+      const isAnimeNewBoard = /^anime_new_releases$/i.test(board) || (board === 'product_page' && epochDay(raw.release_date) != null);
+      const passesJpAnimeCat = isAnimeNewBoard && rawTitleNfkc && !NOISE_TITLE_RE.test(rawTitleNfkc) && !NON_JP_ANIME_RE.test(rawTitleNfkc);
       if (!disc && enforceWhitelist && !raw.force_track) {
-        if (whitelistLoadFailed || !wlHit) {
+        if (passesJpAnimeCat) {
+          // Accept any upcoming/newly-released Japanese anime passing noise & non-JP filters
+        } else if (whitelistLoadFailed || !wlHit) {
           skippedNonAnime++;
           continue;
         }
@@ -790,7 +799,7 @@ function createPtService(options = {}) {
           title: String(raw.title || asin).slice(0, 300),
           titleCn: raw.title_cn ? String(raw.title_cn).slice(0, 200) : (wlEntry?.titleCn || ''),
           workGroup: raw.work_group ? String(raw.work_group).slice(0, 120) : (wlEntry?.workGroup || ''),
-          season: raw.season ? String(raw.season).slice(0, 20) : (wlEntry?.season || '2027实时'),
+          season: raw.season ? String(raw.season).slice(0, 20) : (wlEntry?.season || (isAnimeNewBoard ? '日本动画' : '2027实时')),
           media: inferMedia(raw.title, raw.media),
           releaseDate: epochDay(raw.release_date) != null ? raw.release_date : wlReleaseDate,
           listedDate: epochDay(raw.listed_date) != null ? raw.listed_date : null,

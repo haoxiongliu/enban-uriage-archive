@@ -373,6 +373,27 @@ try {
   const frozenBefore = pt.buildDiscDetail('B0TEST0001').disc.freezeSnapshot.storeFactor;
   assert.equal(frozenBefore, 1.0);
 
+  // 8. Anime new releases (562020) auto-accepts all Japanese anime (e.g. Precure TV) while blocking Western animation, concerts & 2.5D stage plays
+  const aniCatRes = pt.ingestSnapshot({
+    timestamp_iso: '2027-01-05T04:00:00Z',
+    board: 'anime_new_releases',
+    status: 'ok',
+    items: [
+      { rank: 1, asin: 'B0PRECURE1', title: '名探偵プリキュア！ Blu-ray Vol.1', release_date: '2027-02-24' },
+      { rank: 2, asin: 'B0DISNEY01', title: 'トイ・ストーリー５ ブルーレイ ＋ ＤＶＤ セット [Blu-ray]', release_date: '2027-03-10' },
+      { rank: 3, asin: 'B0ANILIVE1', title: 'Animelo Summer Live 2026 -Messenger- DAY2 [Blu-ray]', release_date: '2027-03-25' },
+      { rank: 4, asin: 'B0STAGE001', title: '『HUNTER×HUNTER』THE STAGE 3 [Blu-ray]', release_date: '2027-03-25' },
+      { rank: 5, asin: 'B0OLDANIME', title: '名探偵プリキュア！ Blu-ray Vol.0', release_date: '2026-12-10' }, // >7d ago
+    ],
+  });
+  assert.equal(aniCatRes.recorded, 1, 'Only upcoming Japanese anime Precure TV should be accepted');
+  assert.ok(pt.buildDiscDetail('B0PRECURE1'));
+  assert.equal(pt.buildDiscDetail('B0PRECURE1').disc.season, '日本动画');
+  assert.equal(pt.buildDiscDetail('B0DISNEY01'), null, 'Western animation must be excluded');
+  assert.equal(pt.buildDiscDetail('B0ANILIVE1'), null, 'Live concert must be excluded');
+  assert.equal(pt.buildDiscDetail('B0STAGE001'), null, '2.5D stage play must be excluded');
+  assert.equal(pt.buildDiscDetail('B0OLDANIME'), null, '>7d already released must be excluded');
+
   // Persistence reload check (including actuals, freezeSnapshot & boughtHistory!)
   const pt2 = createPtService({ dataDir: tmpDir });
   assert.equal(pt2.buildDiscDetail('B0TEST0001').disc.totalPt, beforeFreeze.disc.totalPt);
