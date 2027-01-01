@@ -1822,32 +1822,27 @@ function createPtService(options = {}) {
 
     // Determine each workGroup's primary tier so its Vol.2+ later volumes automatically track 1 tier lower:
     //   Vol.1 in Top 100 (2h) -> Vol.2+ at 6h
-    //   Vol.1 in Hot/Near-release (6h) -> Vol.2+ at 24h
-    //   Vol.1 in Daily (24h) -> Vol.2+ not actively polled (passive Top 100 only)
-    const primaryWorkTier = new Map(); // workGroup -> 'top100' | 'hot' | 'daily'
-    const tierRank = { top100: 3, hot: 2, daily: 1 };
+    //   All other active Vol.1 (6h minimum floor) -> Vol.2+ at 24h
+    const primaryWorkTier = new Map(); // workGroup -> 'top100' | 'hot'
+    const tierRank = { top100: 2, hot: 1 };
     for (const d of Object.values(state.discs)) {
       if (d.volumeRole === 'later_vol' || d.isWatchlist || d.isSeed) continue;
       const wg = d.workGroup || d.titleCn || d.title;
       if (!wg) continue;
       const actUnits = state.actuals?.[d.asin]?.actualUnits ?? 0;
-      const relDayP = epochDay(d.releaseDate);
-      const surplusP = relDayP != null && curDay != null ? relDayP - curDay : null;
       const bestEverRank = Object.values(d.days || {}).reduce((mn, rec) => {
         for (const rk of Object.values(rec.hours || {})) {
           if (rk != null && rk < mn) mn = rk;
         }
         return mn;
       }, d.thisRank ?? 1e9);
-      let wt = 'daily';
-      if (d.pinned || bestEverRank <= 100 || actUnits >= 1000) wt = 'top100';
-      else if (bestEverRank <= 1000 || (surplusP != null && surplusP >= 0 && surplusP <= 14)) wt = 'hot';
+      const wt = (d.pinned || bestEverRank <= 100 || actUnits >= 1000) ? 'top100' : 'hot';
       const prevT = primaryWorkTier.get(wg);
       if (!prevT || tierRank[wt] > tierRank[prevT]) primaryWorkTier.set(wg, wt);
     }
 
     for (const d of allDiscs) {
-      // Later volumes downgrade 1 tier below their work's primary tier
+      // Later volumes downgrade 1 tier below their work's primary tier (top100 -> 6h, other active Vol.1 -> 24h)
       const wg = d.workGroup || d.titleCn || d.title;
       const pTier = wg ? primaryWorkTier.get(wg) : null;
       const laterIntervalH = d.volumeRole === 'later_vol'
@@ -1898,22 +1893,19 @@ function createPtService(options = {}) {
         tier = 'T2_later_promoted';
         intervalH = laterIntervalH;
         reason = laterIntervalH === 6
-          ? '热门续卷降1档追踪（首卷Top100 → 6h 档）'
-          : '热门续卷降1档追踪（首卷6h高热 → 24h 档）';
+          ? '续卷降1档追踪（首卷Top100 → 6h 档）'
+          : '续卷降1档追踪（首卷6h → 24h 档）';
         priority = laterIntervalH === 6 ? 2 : 3;
         countsByTier.T2_later_promoted++;
-      } else if (d.thisRank <= 1000 || (surplusDays != null && surplusDays <= 14)) {
+      } else {
+        // Minimum 6h cadence for all active primary Vol.1 / BOX1 discs
         tier = 'T1_hot';
         intervalH = 6;
-        reason = d.thisRank <= 1000 ? `高热排位 (#${d.thisRank}) 6h 加密` : `临近发售 (余${surplusDays}天) 6h 加密`;
-        priority = 2;
+        reason = d.thisRank <= 1000
+          ? `首卷高热 (#${d.thisRank}) 6h 档`
+          : (surplusDays != null && surplusDays <= 14 ? `首卷临近发售 (余${surplusDays}天) 6h 档` : '在追首卷 6h 保底档');
+        priority = (d.thisRank <= 1000 || (surplusDays != null && surplusDays <= 14)) ? 2 : 3;
         countsByTier.T1_hot++;
-      } else {
-        tier = 'T2_daily';
-        intervalH = 24;
-        reason = '在追首卷 24h 基准采样';
-        priority = 3;
-        countsByTier.T2_daily++;
       }
 
       const ageH = inFreshTop100 ? hoursSinceMonthly : hoursSinceRank;
@@ -1938,7 +1930,7 @@ function createPtService(options = {}) {
     candidates.sort((a, b) => (a.priority - b.priority) || (b.overdueHours - a.overdueHours) || ((a.lastRank ?? 1e9) - (b.lastRank ?? 1e9)));
     return {
       generatedAt: new Date(nowMs).toISOString(),
-      dailyBudget: 120,
+      dailyBudget: 180,
       batchLimit: limit,
       countsByTier,
       overdueTotal: candidates.length,
