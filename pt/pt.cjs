@@ -256,7 +256,7 @@ const DEFAULT_SEEDS = [
   },
 ];
 
-const NOISE_TITLE_RE = /(?:live\s+tour|dome\s+tour|arena\s+tour|world\s+tour|concert\s+20\d\d|premium\s+concert|special\s+live|anniversary\s+live|cast\s+live|colorful\s+live|stadium\s+live|love\s*[?？♥♡]\s*live|周年記念\s*live|live\s+blu-?ray|live\s+dvd|festival\s+20\d\d|fes\.?\s*20\d\d|animelo\s+summer\s+live|マジカルミライ|the\s+stage|the\s+dramalogue|舞台『|舞台「|ミュージカル|朗読劇|旅猿|ゲームセンターcx|おかあさんといっしょ|クリスマスの約束|birthday\s+celebration|ライヴ・アット・武道館|声優.*イベント|ファンミーティング|この商品はdvdではございません|アニバーサリーブック)/i;
+const NOISE_TITLE_RE = /(?:live\s+tour|dome\s+tour|arena\s+tour|world\s+tour|concert\s+20\d\d|premium\s+concert|special\s+live|special\s+event|anniversary\s+live|cast\s+live|colorful\s+live|stadium\s+live|love\s*[?？♥♡]\s*live|\d+(?:st|nd|rd|th)\s*live\b|周年記念\s*live|live\s+blu-?ray|live\s+dvd|festival\s+20\d\d|fes\.?\s*20\d\d|animelo\s+summer\s+live|マジカルミライ|the\s+stage|mankai\s+stage|stage\s+episode|the\s+dramalogue|舞台『|舞台「|ミュージカル|朗読劇|旅猿|ゲームセンターcx|おかあさんといっしょ|クリスマスの約束|birthday\s+celebration|ライヴ・アット・武道館|声優.*イベント|ファンミーティング|この商品はdvdではございません|アニバーサリーブック)/i;
 const NON_JP_ANIME_RE = /(?:ディズニー|disney|ピクサー|pixar|ドリームワークス|dreamworks|イルミネーション|illumination|マーベル|marvel|ミニオンズ?|minions|ズートピア|zootopia|アナと雪の女王|トイ・?ストーリー|ファインディング・?ニモ|インサイド・?ヘッド|モアナ|リメンバー・?ミー|ベイマックス|スパイダーバース|シュレック|カンフー・?パンダ|パウ・?パトロール|paw\s*patrol|おさるのジョージ|きかんしゃトーマス|トムとジェリー|スポンジ・?ボブ|ペッパピッグ|ブルーイ|bluey|スヌーピー|セサミストリート|バービー|トランスフォーマー\/one|野生の島のロズ|星つなぎのエリオ|長ぐつをはいたネコ|怪盗グルー|ザ・?スーパーマリオ(?:ブラザーズ|ギャラクシー)・?ムービー|ロボット・?ドリームズ)/i;
 const VOL1_OR_BOX_RE = /(?:第?\s*0?1\s*巻|vol\.?\s*0?1(?:\b|[^\d])|(?<![\d.])1\s*[\(（\[]|上巻|blu-?ray\s*box(?!\s*[2-9])|dvd\s*box(?!\s*[2-9])|box\s*0?1(?:\b|[^\d]))/i;
 const LATER_VOL_RE = /(?:第?\s*[2-9]\s*巻|第?\s*1\d\s*巻|vol\.?\s*[2-9]\b|vol\.?\s*1\d\b|下巻|中巻|box\s*[2-9]\b)/i;
@@ -549,12 +549,13 @@ function createPtService(options = {}) {
   }
 
   let state = {
-    schema: 1,
+    schema: 2,
     updatedAt: null,
     lastSuccessAt: null,
     lastBoardSnapshots: {},
     ingestCount: 0,
     actuals: {},
+    roster: {},
     discs: {},
   };
 
@@ -569,6 +570,7 @@ function createPtService(options = {}) {
         }
         state = parsed;
         if (!state.actuals || typeof state.actuals !== 'object') state.actuals = {};
+        if (!state.roster || typeof state.roster !== 'object') state.roster = {};
       } catch (e) {
         storeCorrupted = true;
         console.error('[pt] CRITICAL: failed to load existing store (writes paused to protect history):', e.message);
@@ -637,12 +639,17 @@ function createPtService(options = {}) {
         isSeed: Boolean(d.isSeed),
         isWatchlist: Boolean(d.isWatchlist),
         pinned: Boolean(d.pinned),
+        volumeRole: d.volumeRole || 'primary',
+        variationGroup: d.variationGroup || null,
         thisRank: d.thisRank,
         prevRank: d.prevRank,
         animeRank: d.animeRank ?? null,
         price: d.price,
         board: d.board,
         updatedAt: d.updatedAt,
+        lastOverallRankAt: d.lastOverallRankAt || null,
+        lastProductCheckAt: d.lastProductCheckAt || null,
+        lastMonthlyCheckAt: d.lastMonthlyCheckAt || null,
         storefront: d.storefront || null,
         freezeSnapshot: d.freezeSnapshot || null,
         prunedBase: d.prunedBase || { mzzb: 0, smooth: 0 },
@@ -650,12 +657,13 @@ function createPtService(options = {}) {
       };
     }
     const payload = {
-      schema: state.schema,
+      schema: Math.max(2, Number(state.schema) || 2),
       updatedAt: state.updatedAt,
       lastSuccessAt: state.lastSuccessAt || null,
       lastBoardSnapshots: state.lastBoardSnapshots,
       ingestCount: state.ingestCount || 0,
       actuals: state.actuals || {},
+      roster: state.roster || {},
       discs: compactDiscs,
     };
     fs.mkdirSync(path.dirname(storePath), { recursive: true });
@@ -720,13 +728,26 @@ function createPtService(options = {}) {
     const status = String(payload.status || 'ok').slice(0, 40);
     const { date, hour, iso } = toJstParts(payload.timestamp_iso, true);
     const items = Array.isArray(payload.items) ? payload.items : [];
+    const ranksInSnap = items.map(x => Number(x?.rank)).filter(n => Number.isInteger(n) && n >= 1);
+    const minRank = ranksInSnap.length ? Math.min(...ranksInSnap) : null;
+    const maxRank = ranksInSnap.length ? Math.max(...ranksInSnap) : null;
+    const pageNum = Number.isInteger(Number(payload.page)) && Number(payload.page) >= 1
+      ? Number(payload.page)
+      : (minRank != null && minRank >= 51 ? 2 : 1);
+    const prevSnap = state.lastBoardSnapshots[board];
+    const sameHourMerge = prevSnap && prevSnap.jstDate === date && prevSnap.jstHour === hour && prevSnap.status === 'ok' && status === 'ok';
+    const pages = sameHourMerge && prevSnap.pages ? { ...prevSnap.pages } : {};
+    pages[String(pageNum)] = { count: items.length, minRank, maxRank, timestamp: iso };
+    const totalSnapCount = Object.values(pages).reduce((s, p) => s + (p.count || 0), 0);
 
     state.lastBoardSnapshots[board] = {
       timestamp: iso,
       jstDate: date,
       jstHour: hour,
       status,
-      count: items.length,
+      count: status === 'ok' ? totalSnapCount : items.length,
+      pages,
+      completeTop100: Boolean(pages['1'] && pages['2'] && pages['1'].count >= 45 && pages['2'].count >= 45),
     };
 
     if (status !== 'ok') {
@@ -812,12 +833,17 @@ function createPtService(options = {}) {
           isSeed: false,
           isWatchlist: false,
           pinned: Boolean(raw.force_track),
+          volumeRole: raw.volume_role === 'later_vol' || (LATER_VOL_RE.test(rawTitleNfkc) && !VOL1_OR_BOX_RE.test(rawTitleNfkc)) ? 'later_vol' : 'primary',
+          variationGroup: raw.variation_group ? String(raw.variation_group).slice(0, 80) : null,
           thisRank: null,
           prevRank: null,
           animeRank: null,
           price: null,
           board,
           updatedAt: null,
+          lastOverallRankAt: null,
+          lastProductCheckAt: null,
+          lastMonthlyCheckAt: null,
           days: {},
         };
         state.discs[asin] = disc;
@@ -855,10 +881,15 @@ function createPtService(options = {}) {
       if (raw.price != null && String(raw.price).trim()) disc.price = String(raw.price).trim().slice(0, 40);
       disc.board = board;
       disc.updatedAt = iso;
+      if (board === 'product_page') {
+        disc.lastProductCheckAt = iso;
+        disc.lastMonthlyCheckAt = iso;
+      }
 
       if (rankScope === 'anime_discovery') {
         disc.animeRank = rank;
       } else {
+        disc.lastOverallRankAt = iso;
         const dayRec = disc.days[date] || (disc.days[date] = { hours: {} });
         if (!dayRec.hours) dayRec.hours = {};
         if (!dayRec.hourSources) dayRec.hourSources = {};
@@ -954,13 +985,19 @@ function createPtService(options = {}) {
 
     if (!dryRun) {
       const backupDiscs = { ...state.discs };
+      const backupRoster = JSON.stringify(state.roster || {});
       try {
         if (toDelete.length && fs.existsSync(storePath)) {
           const stamp = new Date().toISOString().replace(/[:.]/g, '-');
           const preBak = path.join(path.dirname(storePath), `pt-store.pre-prune-${stamp}.bak.json`);
           try { fs.copyFileSync(storePath, preBak); } catch {}
         }
+        const delSet = new Set(toDelete);
         for (const asin of toDelete) delete state.discs[asin];
+        for (const r of Object.values(state.roster || {})) {
+          if (r.primaryAsin && delSet.has(r.primaryAsin)) r.primaryAsin = null;
+          if (Array.isArray(r.asins)) r.asins = r.asins.filter(a => !delSet.has(a));
+        }
         for (const { asin, entry: e } of enriched) {
           const d = state.discs[asin];
           if (!d) continue;
@@ -972,6 +1009,7 @@ function createPtService(options = {}) {
         save();
       } catch (err) {
         state.discs = backupDiscs;
+        state.roster = JSON.parse(backupRoster);
         throw err;
       }
     }
@@ -1072,6 +1110,15 @@ function createPtService(options = {}) {
     }
     if (payload.pinned !== undefined) {
       disc.pinned = Boolean(payload.pinned);
+    }
+    if (payload.volume_role !== undefined) {
+      if (!['primary', 'later_vol'].includes(payload.volume_role)) {
+        throw Object.assign(new Error('Invalid volume_role (expected primary or later_vol)'), { status: 400 });
+      }
+      disc.volumeRole = payload.volume_role;
+    }
+    if (payload.variation_group !== undefined) {
+      disc.variationGroup = payload.variation_group ? String(payload.variation_group).slice(0, 80) : null;
     }
     disc.isSeed = Boolean(payload.is_seed && !disc.updatedAt);
     if (!disc.isSeed && !disc.isWatchlist) {
@@ -1254,31 +1301,71 @@ function createPtService(options = {}) {
     const relDay = epochDay(d.releaseDate);
     const listDay = epochDay(d.listedDate);
     const epochStart = epochDay(TRACKER_EPOCH_DATE);
+    const todayJst = toJstParts(Date.now()).date;
+    const curDay = epochDay(todayJst);
+
+    // Mid-period gap metrics (protects K_live calibration from low-frequency / gapped discs)
+    let observedDays = 0;
+    let expectedDays = 0;
+    let observedRatio = null;
+    let maxConsecutiveGapDays = 0;
+    if (ftDay != null) {
+      const lastObsDay = dayKeys.length ? epochDay(dayKeys[dayKeys.length - 1]) : null;
+      const refDay = lastObsDay != null && curDay != null ? Math.max(curDay, lastObsDay) : (lastObsDay ?? curDay);
+      const endDay = relDay != null && refDay != null
+        ? Math.min(refDay, relDay - 1)
+        : (relDay != null ? relDay - 1 : refDay);
+      if (endDay != null && endDay >= ftDay) {
+        expectedDays = endDay - ftDay + 1;
+        const obsNums = dayKeys.map(epochDay).filter(n => n != null && n >= ftDay && n <= endDay);
+        observedDays = obsNums.length;
+        observedRatio = expectedDays > 0 ? Math.round((observedDays / expectedDays) * 1000) / 1000 : 1;
+        let prev = ftDay - 1;
+        for (const n of obsNums) {
+          const gap = n - prev - 1;
+          if (gap > maxConsecutiveGapDays) maxConsecutiveGapDays = gap;
+          prev = n;
+        }
+        const tailGap = endDay - prev;
+        if (tailGap > maxConsecutiveGapDays) maxConsecutiveGapDays = tailGap;
+      }
+    }
+    const gapMeta = { observedDays, expectedDays, observedRatio, maxConsecutiveGapDays };
 
     if (d.isWatchlist || d.isSeed) {
-      return { status: 'watchlist', firstTrackedDate: firstTracked, missedLaunchDays: null, label: '待上架' };
+      return { status: 'watchlist', firstTrackedDate: firstTracked, missedLaunchDays: null, label: '待上架', ...gapMeta };
+    }
+    if (d.volumeRole === 'later_vol') {
+      return { status: 'later_vol', firstTrackedDate: firstTracked, missedLaunchDays: null, label: '续卷（不入首卷校准）', ...gapMeta };
     }
     if (d.trackingCoverage === 'post_release' || (ftDay != null && relDay != null && ftDay >= relDay)) {
-      return { status: 'post_release', firstTrackedDate: firstTracked, missedLaunchDays: null, label: '发售后起追' };
+      return { status: 'post_release', firstTrackedDate: firstTracked, missedLaunchDays: null, label: '发售后起追', ...gapMeta };
     }
     if (ftDay == null) {
-      return { status: 'unknown', firstTrackedDate: null, missedLaunchDays: null, label: '待总榜采样' };
+      return { status: 'unknown', firstTrackedDate: null, missedLaunchDays: null, label: '待总榜采样', ...gapMeta };
     }
+    const hasMidGap = expectedDays >= 4 && ((observedRatio != null && observedRatio < 0.90) || maxConsecutiveGapDays > 2);
     if (listDay != null) {
       const missed = ftDay - listDay;
       if (missed > 1) {
-        return { status: 'partial_late_start', firstTrackedDate: firstTracked, missedLaunchDays: missed, label: `缺上架初段（晚追 ${missed} 天）` };
+        return { status: 'partial_late_start', firstTrackedDate: firstTracked, missedLaunchDays: missed, label: `缺上架初段（晚追 ${missed} 天）`, ...gapMeta };
       }
-      return { status: 'full', firstTrackedDate: firstTracked, missedLaunchDays: 0, label: '全周期完整' };
+      if (hasMidGap) {
+        return { status: 'gapped', firstTrackedDate: firstTracked, missedLaunchDays: 0, label: `中途缺测（覆盖 ${Math.round((observedRatio || 0) * 100)}%，不入校准）`, ...gapMeta };
+      }
+      return { status: 'full', firstTrackedDate: firstTracked, missedLaunchDays: 0, label: '全周期完整', ...gapMeta };
     }
     if (d.trackingCoverage === 'full') {
-      return { status: 'full', firstTrackedDate: firstTracked, missedLaunchDays: 0, label: '全周期完整' };
+      if (hasMidGap) {
+        return { status: 'gapped', firstTrackedDate: firstTracked, missedLaunchDays: 0, label: `中途缺测（覆盖 ${Math.round((observedRatio || 0) * 100)}%，不入校准）`, ...gapMeta };
+      }
+      return { status: 'full', firstTrackedDate: firstTracked, missedLaunchDays: 0, label: '全周期完整', ...gapMeta };
     }
     if (d.trackingCoverage === 'partial_late_start' || (epochStart != null && ftDay <= epochStart)) {
-      return { status: 'partial_late_start', firstTrackedDate: firstTracked, missedLaunchDays: null, label: `缺上架初段（${firstTracked ? firstTracked.slice(5) : '建站日'}起追）` };
+      return { status: 'partial_late_start', firstTrackedDate: firstTracked, missedLaunchDays: null, label: `缺上架初段（${firstTracked ? firstTracked.slice(5) : '建站日'}起追）`, ...gapMeta };
     }
     // Unknown listedDate after tracker launch: never silently promote to 'full' calibration coverage
-    return { status: 'unknown', firstTrackedDate: firstTracked, missedLaunchDays: null, label: '上架日未知（不入校准）' };
+    return { status: 'unknown', firstTrackedDate: firstTracked, missedLaunchDays: null, label: '上架日未知（不入校准）', ...gapMeta };
   }
 
   function publicDisc(d, mode = 'smooth', liveCalCache = null) {
@@ -1317,6 +1404,10 @@ function createPtService(options = {}) {
       trackingCoverage: cov.status,
       missedLaunchDays: cov.missedLaunchDays,
       coverageLabel: cov.label,
+      observedRatio: cov.observedRatio,
+      maxConsecutiveGapDays: cov.maxConsecutiveGapDays,
+      volumeRole: d.volumeRole || 'primary',
+      variationGroup: d.variationGroup || null,
       boughtPastMonth: d.boughtPastMonth || null,
       boughtDelta,
       boughtChanges: bh.length,
@@ -1329,6 +1420,9 @@ function createPtService(options = {}) {
       price: d.price,
       board: d.board,
       updatedAt: d.updatedAt,
+      lastOverallRankAt: d.lastOverallRankAt || null,
+      lastProductCheckAt: d.lastProductCheckAt || null,
+      lastMonthlyCheckAt: d.lastMonthlyCheckAt || null,
       storefront: d.storefront || null,
       storeFactor,
       priorK,
@@ -1371,13 +1465,23 @@ function createPtService(options = {}) {
       || a.asin.localeCompare(b.asin)
     );
 
-    const workMap = new Map();
+    const byWork = new Map();
     for (const d of filtered) {
       const key = d.workGroup || d.titleCn || d.title;
-      const g = workMap.get(key) || {
+      const arr = byWork.get(key) || [];
+      arr.push(d);
+      byWork.set(key, arr);
+    }
+    const works = [];
+    for (const [key, items] of byWork.entries()) {
+      const hasPrimary = items.some(d => d.volumeRole !== 'later_vol');
+      const primaryPool = hasPrimary ? items.filter(d => d.volumeRole !== 'later_vol') : items;
+      const seenVarGroups = new Set();
+      const g = {
         workGroup: key,
-        season: d.season,
+        season: primaryPool[0].season,
         editions: 0,
+        laterCount: items.length - primaryPool.length,
         bestRank: null,
         todayPt: 0,
         totalPt: 0,
@@ -1385,35 +1489,44 @@ function createPtService(options = {}) {
         guessPt: 0,
         eraGuessPt: 0,
         hasGuess: false,
-        releaseDate: d.releaseDate,
-        surplusDays: d.surplusDays,
-        isSeed: d.isSeed,
-        isWatchlist: Boolean(d.isWatchlist),
+        releaseDate: primaryPool[0].releaseDate,
+        surplusDays: primaryPool[0].surplusDays,
+        isSeed: primaryPool[0].isSeed,
+        isWatchlist: Boolean(primaryPool[0].isWatchlist),
         hasPartial: false,
+        variationDeduped: false,
         asins: [],
       };
-      g.editions++;
-      if (d.trackingCoverage === 'partial_late_start' || d.trackingCoverage === 'post_release') g.hasPartial = true;
-      if (!d.isWatchlist) g.isWatchlist = false;
-      if (d.thisRank != null && (g.bestRank == null || d.thisRank < g.bestRank)) g.bestRank = d.thisRank;
-      if (d.todayPt != null) g.todayPt += d.todayPt;
-      g.totalPt += d.totalPt || 0;
-      g.eraScaledPt += d.eraScaledPt || 0;
-      if (d.guessPt != null) {
-        g.guessPt += d.guessPt;
-        g.eraGuessPt += d.eraGuessPt ?? d.eraScaledPt;
-        g.hasGuess = true;
-      } else {
-        g.guessPt += d.totalPt || 0;
-        g.eraGuessPt += d.eraScaledPt || 0;
+      for (const d of primaryPool) {
+        g.editions++;
+        g.asins.push(d.asin);
+        if (d.trackingCoverage === 'partial_late_start' || d.trackingCoverage === 'post_release' || d.trackingCoverage === 'gapped') g.hasPartial = true;
+        if (!d.isWatchlist) g.isWatchlist = false;
+        if (!d.isSeed) g.isSeed = false;
+        if (d.thisRank != null && (g.bestRank == null || d.thisRank < g.bestRank)) g.bestRank = d.thisRank;
+        // Deduplicate Amazon parent-child variation families sharing the same SalesRank
+        if (d.variationGroup) {
+          if (seenVarGroups.has(d.variationGroup)) {
+            g.variationDeduped = true;
+            continue;
+          }
+          seenVarGroups.add(d.variationGroup);
+        }
+        if (d.todayPt != null) g.todayPt += d.todayPt;
+        g.totalPt += d.totalPt || 0;
+        g.eraScaledPt += d.eraScaledPt || 0;
+        if (d.guessPt != null) {
+          g.guessPt += d.guessPt;
+          g.eraGuessPt += d.eraGuessPt ?? d.eraScaledPt;
+          g.hasGuess = true;
+        } else {
+          g.guessPt += d.totalPt || 0;
+          g.eraGuessPt += d.eraScaledPt || 0;
+        }
       }
-      if (!d.isSeed) g.isSeed = false;
-      g.asins.push(d.asin);
-      workMap.set(key, g);
+      works.push({ ...g, guessPt: g.hasGuess ? g.guessPt : null, eraGuessPt: g.hasGuess ? g.eraGuessPt : null });
     }
-    const works = [...workMap.values()]
-      .map(g => ({ ...g, guessPt: g.hasGuess ? g.guessPt : null, eraGuessPt: g.hasGuess ? g.eraGuessPt : null }))
-      .sort((a, b) => (b.eraScaledPt - a.eraScaledPt) || (b.totalPt - a.totalPt) || ((a.bestRank ?? 1e9) - (b.bestRank ?? 1e9)));
+    works.sort((a, b) => (b.eraScaledPt - a.eraScaledPt) || (b.totalPt - a.totalPt) || ((a.bestRank ?? 1e9) - (b.bestRank ?? 1e9)));
 
     const seasons = [...new Set(all.filter(d => (!hasReal || !d.isSeed || d.isWatchlist) && (includeArchived || d.surplusDays == null || d.surplusDays >= -7)).map(d => d.season))].sort().reverse();
     return {
@@ -1449,6 +1562,375 @@ function createPtService(options = {}) {
     };
   }
 
+  const VALID_DISC_STATUS = new Set(['unchecked', 'unannounced', 'no_disc', 'announced', 'released', 'cancelled']);
+  const VALID_TRACKING_STATUS = new Set(['unmatched', 'unlisted', 'pending_sample', 'tracking', 'stopped']);
+  const VALID_ACTUAL_STATUS = new Set(['pending', 'filled', 'off_chart', 'unmatched']);
+  const VALID_ROSTER_CAT = new Set(['TV', '短篇/特番', '剧场版', 'OVA', 'WEB']);
+
+  function upsertRoster(payload = {}) {
+    if (storeCorrupted) {
+      throw Object.assign(new Error('PT store corrupted on startup; writes paused'), { status: 503 });
+    }
+    const rawItems = Array.isArray(payload.items) ? payload.items : [payload];
+    if (!rawItems.length || rawItems.length > 500) {
+      throw Object.assign(new Error('Expected 1..500 roster items'), { status: 400 });
+    }
+    const replaceSeason = payload.replace_season ? String(payload.replace_season).slice(0, 20) : null;
+    const prevRoster = JSON.stringify(state.roster || {});
+    const nowIso = new Date().toISOString();
+    try {
+      if (!state.roster || typeof state.roster !== 'object') state.roster = {};
+      if (replaceSeason) {
+        const incomingIds = new Set(rawItems.map(x => String(x?.work_id || x?.workId || '').trim()).filter(Boolean));
+        for (const [wid, r] of Object.entries(state.roster)) {
+          if (r.season === replaceSeason && !incomingIds.has(wid)) delete state.roster[wid];
+        }
+      }
+      let upserted = 0;
+      for (const raw of rawItems) {
+        const workId = String(raw?.work_id || raw?.workId || '').trim().slice(0, 80);
+        if (!workId || !/^[A-Za-z0-9_.:-]+$/.test(workId)) {
+          throw Object.assign(new Error(`Invalid work_id: ${workId}`), { status: 400 });
+        }
+        const existing = state.roster[workId];
+        const rec = existing ? { ...existing } : {
+          workId,
+          season: '2026秋',
+          category: 'TV',
+          titleJp: workId,
+          titleCn: '',
+          airDate: null,
+          discStatus: 'unchecked',
+          trackingStatus: 'unmatched',
+          actualStatus: 'pending',
+          volumeCount: null,
+          releaseStartDate: null,
+          primaryAsin: null,
+          asins: [],
+          officialUrl: '',
+          note: '',
+          updatedAt: nowIso,
+        };
+        if (raw.season) rec.season = String(raw.season).slice(0, 20);
+        if (raw.category !== undefined) {
+          if (!VALID_ROSTER_CAT.has(raw.category)) throw Object.assign(new Error(`Invalid category: ${raw.category}`), { status: 400 });
+          rec.category = raw.category;
+        }
+        if (raw.title_jp || raw.titleJp) rec.titleJp = String(raw.title_jp || raw.titleJp).slice(0, 200);
+        if (raw.title_cn !== undefined || raw.titleCn !== undefined) rec.titleCn = String(raw.title_cn ?? raw.titleCn ?? '').slice(0, 200);
+        if (raw.air_date !== undefined || raw.airDate !== undefined) {
+          const ad = raw.air_date ?? raw.airDate;
+          rec.airDate = ad ? String(ad).slice(0, 20) : null;
+        }
+        const ds = raw.disc_status ?? raw.discStatus;
+        if (ds !== undefined) {
+          if (!VALID_DISC_STATUS.has(ds)) throw Object.assign(new Error(`Invalid disc_status: ${ds}`), { status: 400 });
+          rec.discStatus = ds;
+        }
+        const ts = raw.tracking_status ?? raw.trackingStatus;
+        if (ts !== undefined) {
+          if (!VALID_TRACKING_STATUS.has(ts)) throw Object.assign(new Error(`Invalid tracking_status: ${ts}`), { status: 400 });
+          rec.trackingStatus = ts;
+        }
+        const acs = raw.actual_status ?? raw.actualStatus;
+        if (acs !== undefined) {
+          if (!VALID_ACTUAL_STATUS.has(acs)) throw Object.assign(new Error(`Invalid actual_status: ${acs}`), { status: 400 });
+          rec.actualStatus = acs;
+        }
+        const vc = raw.volume_count ?? raw.volumeCount;
+        if (vc !== undefined) rec.volumeCount = vc == null || vc === '' ? null : Math.max(1, Math.min(99, Math.round(Number(vc))));
+        const rsd = raw.release_start_date ?? raw.releaseStartDate;
+        if (rsd !== undefined) {
+          if (rsd === null || rsd === '') rec.releaseStartDate = null;
+          else if (epochDay(rsd) == null) throw Object.assign(new Error(`Invalid release_start_date: ${rsd}`), { status: 400 });
+          else rec.releaseStartDate = rsd;
+        }
+        const pa = raw.primary_asin ?? raw.primaryAsin;
+        if (pa !== undefined) {
+          if (pa === null || pa === '') rec.primaryAsin = null;
+          else {
+            const norm = String(pa).toUpperCase().trim();
+            if (!ASIN_RE.test(norm)) throw Object.assign(new Error(`Invalid primary_asin: ${pa}`), { status: 400 });
+            rec.primaryAsin = norm;
+          }
+        }
+        if (Array.isArray(raw.asins)) {
+          rec.asins = [...new Set(raw.asins.map(a => String(a || '').toUpperCase().trim()).filter(a => ASIN_RE.test(a)))];
+        }
+        if (rec.primaryAsin && !rec.asins.includes(rec.primaryAsin)) {
+          rec.asins = [rec.primaryAsin, ...rec.asins];
+        }
+        if (raw.official_url !== undefined || raw.officialUrl !== undefined) {
+          rec.officialUrl = String(raw.official_url ?? raw.officialUrl ?? '').slice(0, 300);
+        }
+        if (raw.note !== undefined) rec.note = String(raw.note || '').slice(0, 240);
+        rec.updatedAt = nowIso;
+        state.roster[workId] = rec;
+        upserted++;
+      }
+      save();
+      return { ok: true, upserted, totalRoster: Object.keys(state.roster).length };
+    } catch (err) {
+      state.roster = JSON.parse(prevRoster);
+      throw err;
+    }
+  }
+
+  function buildRoster(seasonFilter = '', categoryFilter = '', mode = 'smooth') {
+    const formula = mode === 'mzzb' ? 'mzzb' : 'smooth';
+    const todayJst = toJstParts(Date.now()).date;
+    const curDay = epochDay(todayJst);
+    const liveCal = {
+      BD: computeLiveCalibration('BD', todayJst),
+      DVD: computeLiveCalibration('DVD', todayJst),
+    };
+    const allRaw = Object.values(state.roster || {});
+    const seasons = [...new Set(allRaw.map(r => r.season))].sort().reverse();
+    const activeSeason = (seasonFilter && seasonFilter !== 'all') ? seasonFilter : (seasons[0] || '');
+
+    const enrich = r => {
+      const pDiscRaw = r.primaryAsin && state.discs[r.primaryAsin] ? state.discs[r.primaryAsin] : null;
+      const pDisc = pDiscRaw ? publicDisc(pDiscRaw, formula, liveCal) : null;
+      const relDate = pDisc?.releaseDate || r.releaseStartDate || null;
+      const relDay = epochDay(relDate);
+      const surplusDays = relDay != null && curDay != null ? relDay - curDay : null;
+
+      // Orthogonal effective statuses (never assert unannounced/unlisted/no_disc without verification)
+      let discStatus = r.discStatus || 'unchecked';
+      if ((discStatus === 'unchecked' || discStatus === 'unannounced') && (pDisc || relDate)) discStatus = 'announced';
+      if (discStatus === 'announced' && surplusDays != null && surplusDays < 0) discStatus = 'released';
+
+      let trackingStatus = r.trackingStatus || 'unmatched';
+      if (pDisc && !pDisc.isWatchlist && !pDisc.isSeed) {
+        if (surplusDays != null && surplusDays < -7) trackingStatus = 'stopped';
+        else if (pDisc.thisRank != null || (pDisc.totalPt || 0) > 0) trackingStatus = 'tracking';
+        else trackingStatus = 'pending_sample';
+      } else if (r.primaryAsin && !pDisc) {
+        trackingStatus = 'pending_sample';
+      }
+
+      let actualStatus = r.actualStatus || 'pending';
+      if (pDisc?.actualUnits != null) actualStatus = 'filled';
+
+      return {
+        workId: r.workId,
+        season: r.season,
+        category: r.category || 'TV',
+        titleJp: r.titleJp,
+        titleCn: r.titleCn || pDisc?.titleCn || '',
+        airDate: r.airDate || null,
+        discStatus,
+        trackingStatus,
+        actualStatus,
+        volumeCount: r.volumeCount ?? null,
+        releaseStartDate: relDate,
+        surplusDays,
+        primaryAsin: r.primaryAsin || null,
+        primaryTitle: pDisc?.title || '',
+        asins: Array.isArray(r.asins) ? r.asins : [],
+        officialUrl: r.officialUrl || '',
+        note: r.note || '',
+        thisRank: pDisc?.thisRank ?? null,
+        prevRank: pDisc?.prevRank ?? null,
+        totalPt: pDisc?.totalPt ?? null,
+        eraScaledPt: pDisc?.eraScaledPt ?? null,
+        listedDate: pDisc?.listedDate ?? null,
+        listedDateEstimated: Boolean(pDisc?.listedDateEstimated),
+        trackingCoverage: pDisc?.trackingCoverage ?? null,
+        boughtPastMonth: pDisc?.boughtPastMonth ?? null,
+        actualUnits: pDisc?.actualUnits ?? null,
+        price: pDisc?.price ?? null,
+        media: pDisc?.media ?? null,
+      };
+    };
+
+    const seasonItems = allRaw
+      .filter(r => !activeSeason || seasonFilter === 'all' || r.season === activeSeason)
+      .map(enrich);
+
+    const regularItems = seasonItems.filter(x => x.category === 'TV' || x.category === '剧场版');
+    const regDenom = regularItems.length;
+    const announcedReg = regularItems.filter(x => x.discStatus === 'announced' || x.discStatus === 'released').length;
+    const releasedReg = regularItems.filter(x => x.discStatus === 'released').length;
+    const noDiscReg = regularItems.filter(x => x.discStatus === 'no_disc').length;
+    const uncheckedReg = regularItems.filter(x => x.discStatus === 'unchecked').length;
+    const checkedReg = regDenom - uncheckedReg;
+    const trackingReg = regularItems.filter(x => x.trackingStatus === 'tracking').length;
+    const actualReg = regularItems.filter(x => x.actualStatus === 'filled').length;
+
+    let visible = seasonItems;
+    if (categoryFilter === 'regular') {
+      visible = seasonItems.filter(x => x.category === 'TV' || x.category === '剧场版');
+    } else if (categoryFilter && categoryFilter !== 'all') {
+      visible = seasonItems.filter(x => x.category === categoryFilter);
+    }
+
+    const statusOrder = { tracking: 0, pending_sample: 1, unlisted: 2, unmatched: 3, stopped: 4 };
+    const discOrder = { announced: 0, released: 1, unannounced: 2, unchecked: 3, no_disc: 4, cancelled: 5 };
+    visible.sort((a, b) =>
+      (statusOrder[a.trackingStatus] ?? 9) - (statusOrder[b.trackingStatus] ?? 9)
+      || ((b.eraScaledPt ?? -1) - (a.eraScaledPt ?? -1))
+      || ((a.thisRank ?? 1e9) - (b.thisRank ?? 1e9))
+      || (discOrder[a.discStatus] ?? 9) - (discOrder[b.discStatus] ?? 9)
+      || (a.releaseStartDate || '9999-99-99').localeCompare(b.releaseStartDate || '9999-99-99')
+      || a.titleJp.localeCompare(b.titleJp)
+    );
+
+    const rosterUpdatedAt = allRaw.reduce((mx, r) => (r.updatedAt && r.updatedAt > mx ? r.updatedAt : mx), '') || state.updatedAt || null;
+    return {
+      season: seasonFilter === 'all' ? 'all' : activeSeason,
+      seasons,
+      updatedAt: rosterUpdatedAt,
+      lastSuccessAt: state.lastSuccessAt || state.updatedAt || null,
+      stats: {
+        total: seasonItems.length,
+        regularTotal: regDenom,
+        checkedCount: checkedReg,
+        uncheckedCount: uncheckedReg,
+        announcedCount: announcedReg,
+        releasedCount: releasedReg,
+        noDiscCount: noDiscReg,
+        trackingCount: trackingReg,
+        actualCount: actualReg,
+        announcedRatePct: uncheckedReg === 0 && regDenom ? Math.round((announcedReg / regDenom) * 1000) / 10 : null,
+        releasedRatePct: uncheckedReg === 0 && regDenom ? Math.round((releasedReg / regDenom) * 1000) / 10 : null,
+      },
+      items: visible,
+    };
+  }
+
+  function buildPollQueue(opts = {}) {
+    const limit = Math.max(1, Math.min(40, Number(opts.limit) || 20));
+    const seasonFilter = String(opts.season || '');
+    const nowMs = Date.now();
+    const todayJst = toJstParts(nowMs).date;
+    const curDay = epochDay(todayJst);
+    const bsSnap = state.lastBoardSnapshots?.bestsellers || null;
+    const bsFresh = bsSnap && bsSnap.status === 'ok' && (nowMs - Date.parse(bsSnap.timestamp || 0)) <= 4 * 3600000;
+    const bsComplete = Boolean(bsFresh && bsSnap.completeTop100);
+
+    // Collect active primary ASINs + auto-promoted later_vol of focus works (primary ever hit DVD Top 100 or actual >= 1000 or pinned)
+    const candidates = [];
+    const seenVar = new Set();
+    const countsByTier = { T0_top100_skip: 0, T1_first: 0, T1_hot: 0, T2_daily: 0, T2_later_promoted: 0, exited: 0 };
+
+    const allDiscs = Object.values(state.discs)
+      .filter(d => !d.isWatchlist && !d.isSeed)
+      .filter(d => d.season !== '老番再版/BOX' || d.pinned)
+      .filter(d => !seasonFilter || seasonFilter === 'all' || d.season === seasonFilter)
+      .sort((a, b) => ((a.thisRank ?? 1e9) - (b.thisRank ?? 1e9)) || a.asin.localeCompare(b.asin));
+
+    const focusWorkGroups = new Set();
+    for (const d of Object.values(state.discs)) {
+      if (d.volumeRole === 'later_vol' || d.isWatchlist || d.isSeed) continue;
+      const wg = d.workGroup || d.titleCn || d.title;
+      if (!wg) continue;
+      const actUnits = state.actuals?.[d.asin]?.actualUnits ?? 0;
+      const bestEverRank = Object.values(d.days || {}).reduce((mn, rec) => {
+        for (const rk of Object.values(rec.hours || {})) {
+          if (rk != null && rk < mn) mn = rk;
+        }
+        return mn;
+      }, d.thisRank ?? 1e9);
+      if (d.pinned || bestEverRank <= 100 || actUnits >= 1000) {
+        focusWorkGroups.add(wg);
+      }
+    }
+
+    for (const d of allDiscs) {
+      // Only actively poll primary volumes, UNLESS pinned or its work's primary qualified as a focus work (Top 100 / >=1000 actual)
+      const wg = d.workGroup || d.titleCn || d.title;
+      const isPromotedLater = d.volumeRole === 'later_vol' && (d.pinned || (wg && focusWorkGroups.has(wg)));
+      if (d.volumeRole === 'later_vol' && !isPromotedLater) continue;
+      const relDay = epochDay(d.releaseDate);
+      const surplusDays = relDay != null && curDay != null ? relDay - curDay : null;
+      // Rule 1: Released exit (past release date — frozen; stop polling product pages)
+      if (surplusDays != null && surplusDays < 0) {
+        countsByTier.exited++;
+        continue;
+      }
+      // Variation dedup: only poll one representative ASIN per shared variationGroup
+      if (d.variationGroup) {
+        if (seenVar.has(d.variationGroup)) continue;
+        seenVar.add(d.variationGroup);
+      }
+
+      const lastRankMs = d.lastOverallRankAt ? Date.parse(d.lastOverallRankAt) : (d.thisRank != null && d.updatedAt ? Date.parse(d.updatedAt) : 0);
+      const lastProdMs = d.lastProductCheckAt ? Date.parse(d.lastProductCheckAt) : 0;
+      const lastMonthlyMs = d.lastMonthlyCheckAt ? Date.parse(d.lastMonthlyCheckAt) : lastProdMs;
+      const hoursSinceRank = lastRankMs ? (nowMs - lastRankMs) / 3600000 : 9999;
+      const hoursSinceMonthly = lastMonthlyMs ? (nowMs - lastMonthlyMs) / 3600000 : 9999;
+
+      // Rule 2: Fresh complete Top 100 hit (rank <= 100 & refreshed by bestsellers within 4h) -> skip unless 24h monthly check due
+      const inFreshTop100 = d.thisRank != null && d.thisRank <= 100 && (bsComplete || hoursSinceRank <= 4) && d.board === 'bestsellers';
+      if (inFreshTop100 && hoursSinceMonthly < 24) {
+        countsByTier.T0_top100_skip++;
+        continue;
+      }
+
+      let tier, intervalH, reason, priority;
+      if (d.thisRank == null) {
+        tier = isPromotedLater ? 'T2_later_promoted' : 'T1_first';
+        intervalH = 24;
+        reason = isPromotedLater ? '热门作品续卷首次读取总榜排位' : '首次读取总榜排位与发售日';
+        priority = isPromotedLater ? 3 : 1;
+        countsByTier[tier]++;
+      } else if (inFreshTop100 && hoursSinceMonthly >= 24) {
+        tier = 'T2_daily';
+        intervalH = 24;
+        reason = 'Top 100 每24h补读月销标';
+        priority = 3;
+        countsByTier.T2_daily++;
+      } else if (isPromotedLater) {
+        tier = 'T2_later_promoted';
+        intervalH = 24;
+        reason = '热门作品续卷自动追踪（首卷进总榜Top100/高热）24h 档';
+        priority = 3;
+        countsByTier.T2_later_promoted++;
+      } else if (d.thisRank <= 1000 || (surplusDays != null && surplusDays <= 14)) {
+        tier = 'T1_hot';
+        intervalH = 6;
+        reason = d.thisRank <= 1000 ? `高热排位 (#${d.thisRank}) 6h 加密` : `临近发售 (余${surplusDays}天) 6h 加密`;
+        priority = 2;
+        countsByTier.T1_hot++;
+      } else {
+        tier = 'T2_daily';
+        intervalH = 24;
+        reason = '在追首卷 24h 基准采样';
+        priority = 3;
+        countsByTier.T2_daily++;
+      }
+
+      const ageH = inFreshTop100 ? hoursSinceMonthly : hoursSinceRank;
+      const overdueHours = Math.round((ageH - intervalH) * 10) / 10;
+      if (overdueHours >= 0) {
+        candidates.push({
+          asin: d.asin,
+          title: d.titleCn || d.title,
+          season: d.season,
+          releaseDate: d.releaseDate || null,
+          surplusDays,
+          lastRank: d.thisRank,
+          tier,
+          reason,
+          priority,
+          overdueHours,
+          url: `https://www.amazon.co.jp/dp/${d.asin}`,
+        });
+      }
+    }
+
+    candidates.sort((a, b) => (a.priority - b.priority) || (b.overdueHours - a.overdueHours) || ((a.lastRank ?? 1e9) - (b.lastRank ?? 1e9)));
+    return {
+      generatedAt: new Date(nowMs).toISOString(),
+      dailyBudget: 120,
+      batchLimit: limit,
+      countsByTier,
+      overdueTotal: candidates.length,
+      queue: candidates.slice(0, limit),
+    };
+  }
+
   function renderHtml(nonce) {
     const tpl = fs.readFileSync(htmlPath, 'utf8');
     return tpl.replaceAll('__NONCE__', nonce);
@@ -1466,7 +1948,8 @@ function createPtService(options = {}) {
 
   // Handle write endpoints BEFORE gate (authenticated via Bearer token)
   async function handleWrite(req, res, pathname) {
-    if (pathname !== '/pt/api/ingest' && pathname !== '/pt/api/disc' && pathname !== '/pt/api/prune' && pathname !== '/pt/api/actual') return false;
+    if (pathname === '/pt/api/roster' && (req.method === 'GET' || req.method === 'HEAD')) return false;
+    if (pathname !== '/pt/api/ingest' && pathname !== '/pt/api/disc' && pathname !== '/pt/api/prune' && pathname !== '/pt/api/actual' && pathname !== '/pt/api/roster') return false;
     if (req.method !== 'POST') {
       sendJson(res, 405, { error: 'Method not allowed' });
       return true;
@@ -1484,7 +1967,9 @@ function createPtService(options = {}) {
           ? pruneDiscs(body)
           : pathname === '/pt/api/actual'
             ? recordActual(body)
-            : upsertDiscMeta(body);
+            : pathname === '/pt/api/roster'
+              ? upsertRoster(body)
+              : upsertDiscMeta(body);
       sendJson(res, 200, out);
     } catch (e) {
       sendJson(res, e.status || 400, { error: e.message || 'Bad request' });
@@ -1515,6 +2000,24 @@ function createPtService(options = {}) {
       const season = params.get('season') || '';
       const includeArchived = params.get('include_archived') === '1';
       const out = buildSummary(mode, season, includeArchived);
+      if (req.method === 'HEAD') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(); return true; }
+      sendJson(res, 200, out);
+      return true;
+    }
+    if (pathname === '/pt/api/roster') {
+      const season = params.get('season') || '';
+      const category = params.get('category') || '';
+      const mode = params.get('formula') || 'smooth';
+      const out = buildRoster(season, category, mode);
+      if (req.method === 'HEAD') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(); return true; }
+      sendJson(res, 200, out);
+      return true;
+    }
+    if (pathname === '/pt/api/poll-queue') {
+      const out = buildPollQueue({
+        limit: params.get('limit'),
+        season: params.get('season') || '',
+      });
       if (req.method === 'HEAD') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(); return true; }
       sendJson(res, 200, out);
       return true;
@@ -1551,10 +2054,13 @@ function createPtService(options = {}) {
     computeLiveCalibration,
     ingestSnapshot,
     upsertDiscMeta,
+    upsertRoster,
     pruneDiscs,
     recordActual,
     matchWhitelist,
     buildSummary,
+    buildRoster,
+    buildPollQueue,
     buildDiscDetail,
   };
 }

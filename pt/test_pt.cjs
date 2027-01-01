@@ -394,13 +394,80 @@ try {
   assert.equal(pt.buildDiscDetail('B0STAGE001'), null, '2.5D stage play must be excluded');
   assert.equal(pt.buildDiscDetail('B0OLDANIME'), null, '>7d already released must be excluded');
 
-  // Persistence reload check (including actuals, freezeSnapshot & boughtHistory!)
+  // 9. Seasonal roster, mid-period gap guardrail, variation/later_vol dedup & poll-queue priority
+  pt.upsertDiscMeta({
+    asin: 'B0GAPTEST1',
+    title: 'テストアニメ Vol.1 [Blu-ray]',
+    work_group: '测试动画G',
+    season: '2026秋',
+    listed_date: '2027-01-01',
+    release_date: '2027-01-15',
+  });
+  // Sample day 1 and day 10 only -> 2/10 = 20% coverage, 8-day gap -> MUST downgrade to 'gapped' and block calibration
+  pt.ingestSnapshot({ timestamp_iso: '2027-01-01T03:00:00Z', board: 'product_page', status: 'ok', items: [{ rank: 200, asin: 'B0GAPTEST1', title: 'テストアニメ Vol.1 [Blu-ray]', release_date: '2027-01-15' }] });
+  pt.ingestSnapshot({ timestamp_iso: '2027-01-10T03:00:00Z', board: 'product_page', status: 'ok', items: [{ rank: 220, asin: 'B0GAPTEST1', title: 'テストアニメ Vol.1 [Blu-ray]', release_date: '2027-01-15' }] });
+  const gapDet = pt.buildDiscDetail('B0GAPTEST1').disc;
+  assert.equal(gapDet.trackingCoverage, 'gapped', `Expected gapped coverage, got ${gapDet.trackingCoverage}`);
+  assert.throws(() => pt.recordActual({ asin: 'B0GAPTEST1', actual_units: 800, release_date: '2027-01-15', as_of: '2027-01-25T00:00:00Z' }), /coverage is gapped/);
+
+  // Variation group dedup & later_vol exclusion in workMap
+  pt.upsertDiscMeta({ asin: 'B0VAR00001', title: '変体テスト Vol.1 A [Blu-ray]', work_group: '变体测试', season: '2026秋', release_date: '2027-03-01', variation_group: 'vg-test-1', volume_role: 'primary' });
+  pt.upsertDiscMeta({ asin: 'B0VAR00002', title: '変体テスト Vol.1 B [Blu-ray]', work_group: '变体测试', season: '2026秋', release_date: '2027-03-01', variation_group: 'vg-test-1', volume_role: 'primary' });
+  pt.upsertDiscMeta({ asin: 'B0VAR00003', title: '変体テスト Vol.2 [Blu-ray]', work_group: '变体测试', season: '2026秋', release_date: '2027-04-01', volume_role: 'later_vol' });
+  pt.ingestSnapshot({
+    timestamp_iso: '2027-01-01T03:00:00Z',
+    board: 'product_page',
+    status: 'ok',
+    items: [
+      { rank: 80, asin: 'B0VAR00001', title: '変体テスト Vol.1 A [Blu-ray]', release_date: '2027-03-01' },
+      { rank: 80, asin: 'B0VAR00002', title: '変体テスト Vol.1 B [Blu-ray]', release_date: '2027-03-01' },
+      { rank: 90, asin: 'B0VAR00003', title: '変体テスト Vol.2 [Blu-ray]', release_date: '2027-04-01' },
+    ],
+  });
+  const varWork = pt.buildSummary('smooth', '2026秋').works.find(w => w.workGroup === '变体测试');
+  const singleVarPt = pt.buildDiscDetail('B0VAR00001').disc.totalPt;
+  assert.equal(varWork.totalPt, singleVarPt, 'Shared variationGroup & later_vol must not double-count work Pt');
+  assert.equal(varWork.variationDeduped, true);
+  assert.equal(varWork.laterCount, 1);
+
+  // Roster upsert & orthogonal enrichment + poll-queue priority check
+  const rosRes = pt.upsertRoster({
+    items: [
+      { workId: 'w-26a-var', season: '2026秋', category: 'TV', titleJp: '変体テスト', titleCn: '变体测试', discStatus: 'announced', primaryAsin: 'B0VAR00001', volumeCount: 3 },
+      { workId: 'w-26a-none', season: '2026秋', category: 'TV', titleJp: '未発表アニメ', titleCn: '未公布动画', discStatus: 'unannounced' },
+      { workId: 'w-26a-short', season: '2026秋', category: '短篇/特番', titleJp: 'ショート枠', titleCn: '短篇测试', discStatus: 'no_disc' },
+    ],
+  });
+  assert.equal(rosRes.upserted, 3);
+  const rosView = pt.buildRoster('2026秋', 'regular');
+  assert.equal(rosView.stats.regularTotal, 2);
+  assert.equal(rosView.stats.announcedCount, 1);
+  assert.equal(rosView.stats.announcedRatePct, 50);
+  assert.equal(rosView.stats.trackingCount, 1);
+  assert.equal(rosView.items.length, 2);
+  assert.equal(rosView.items[0].primaryAsin, 'B0VAR00001');
+  assert.equal(rosView.items[0].thisRank, 80);
+
+  // Low-rank work's later_vol stays excluded, while Top-100 focus work's later_vol (B0VAR00003, Vol.1 #80) is auto-promoted
+  pt.upsertDiscMeta({ asin: 'B0LOWV0001', title: '低位テスト Vol.1 [Blu-ray]', work_group: '低位测试', season: '2026秋', release_date: '2027-03-01', volume_role: 'primary' });
+  pt.upsertDiscMeta({ asin: 'B0LOWV0002', title: '低位テスト Vol.2 [Blu-ray]', work_group: '低位测试', season: '2026秋', release_date: '2027-04-01', volume_role: 'later_vol' });
+  pt.ingestSnapshot({ timestamp_iso: '2027-01-01T03:00:00Z', board: 'product_page', status: 'ok', items: [{ rank: 500, asin: 'B0LOWV0001', title: '低位テスト Vol.1 [Blu-ray]', release_date: '2027-03-01' }] });
+  const pq = pt.buildPollQueue({ limit: 20 });
+  assert.ok(pq.queue.every(x => x.asin !== 'B0LOWV0002'), 'Non-Top-100 later_vol must stay excluded from active poll queue');
+  assert.ok(pq.countsByTier.T2_later_promoted >= 1, 'Top-100 focus work later_vol (B0VAR00003) should auto-promote into T2_later_promoted');
+  const varInQueue = pq.queue.filter(x => x.asin === 'B0VAR00001' || x.asin === 'B0VAR00002');
+  assert.ok(varInQueue.length <= 1, 'Shared variationGroup must only enqueue 1 representative ASIN');
+
+  // Persistence reload check (including actuals, freezeSnapshot, boughtHistory & roster!)
   const pt2 = createPtService({ dataDir: tmpDir });
   assert.equal(pt2.buildDiscDetail('B0TEST0001').disc.totalPt, beforeFreeze.disc.totalPt);
   assert.equal(pt2.buildDiscDetail('B0TEST0001').disc.actualUnits, 1200);
   assert.equal(pt2.buildDiscDetail('B0TEST0001').disc.freezeSnapshot.ptSmooth, beforeFreeze.disc.totalPt);
   assert.equal(pt2.buildDiscDetail('B0TEST0001').boughtHistory.length, 2);
   assert.equal(pt2.computeLiveCalibration('BD', '2027-01-12').sampleCount, 1);
+  assert.equal(pt2.buildRoster('2026秋', 'regular').stats.regularTotal, 2);
+  assert.equal(pt2.buildDiscDetail('B0VAR00001').disc.variationGroup, 'vg-test-1');
+  assert.equal(pt2.buildDiscDetail('B0VAR00003').disc.volumeRole, 'later_vol');
 
   console.log('ALL_PT_TESTS_PASS', {
     bdTotal: beforeFreeze.disc.totalPt,

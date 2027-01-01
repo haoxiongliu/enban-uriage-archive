@@ -106,12 +106,12 @@ tr.row:hover td{background:#f8fafc}
 .amz-link:hover{background:#dbeafe;border-color:#93c5fd;text-decoration:none}
 .asin-link{color:#1d4ed8;text-decoration:none}
 .asin-link:hover{text-decoration:underline}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px}
-.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px}
-.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
-@media(max-width:1100px){.grid3{grid-template-columns:1fr 1fr}}
-@media(max-width:860px){.grid2,.grid3{grid-template-columns:1fr}.kpi-grid{grid-template-columns:repeat(2,1fr)}}
-.card{border:1px solid var(--line);border-radius:7px;background:#fff;padding:10px 12px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px;width:100%}
+.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+@media(max-width:1100px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:860px){.grid2,.grid3{grid-template-columns:1fr}.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.card{border:1px solid var(--line);border-radius:7px;background:#fff;padding:10px 12px;min-width:0;overflow:hidden}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .card h3{margin:0 0 6px;font-size:13px;color:var(--ink);font-weight:700}
 .card-head h3{margin:0}
@@ -147,9 +147,11 @@ svg.chart{width:100%;height:auto;display:block}
     <div class="subhead-left">
       <div class="tabs" role="tablist">
         <button class="tab active" id="tabLive" type="button">实时预约追踪</button>
+        <button class="tab" id="tabRoster" type="button">季度全番碟片表</button>
         <button class="tab" id="tabCal" type="button">模型拟合与年代验证（2011–2026）</button>
       </div>
       <span id="statusBadge" class="pill pill-seed">等待采样</span>
+      <span id="lastUpdatedLabel" style="font-size:12.5px;color:var(--subtle)">上次更新时间：加载中…</span>
     </div>
     <button class="btn" id="refreshBtn" type="button">刷新数据</button>
   </div>
@@ -163,6 +165,8 @@ svg.chart{width:100%;height:auto;display:block}
         <button class="btn active" id="viewDiscBtn" type="button">按单品 ASIN</button>
         <button class="btn" id="viewWorkBtn" type="button">按作品合并（BD+DVD）</button>
         <select id="seasonSel"><option value="all">全部季度</option></select>
+        <select id="sortSel"><option value="pt">按 Pt / 排位</option><option value="release">按发售日</option></select>
+        <button class="btn active" id="ptOnlyBtn" type="button" title="默认仅显示已完成至少一次 DVD 总榜排位采样的条目，点击可切换查看全部待首采/待上架条目">仅看已采排位</button>
       </div>
       <div class="controls">
         <input type="search" id="searchBox" placeholder="筛选片名 / ASIN…">
@@ -181,11 +185,65 @@ svg.chart{width:100%;height:auto;display:block}
       <strong>当前默认算法（Sakura 平滑改良 + 动态自校准 + 店头修正）：</strong>
       1. <strong>Sakura 平滑日增 Pt</strong>：对日亚 JST 小时均值排位 <code>averRank</code>，在对数排位空间连续插值 BD 分段 <code>base</code>（源自 <strong>Sakura 站原版公式</strong>、<code>mzzb-server</code> 沿用；平滑插值消除原版在 rank=10/20/50/100/300 处跳变），按 <code>todayPt = div / exp(ln(rank) / ln(base))</code> 每日累加至发售日前一天冻结；
       2. <strong>动态自校准（Empirical-Bayes）</strong>：以 2011–2026 全量 39,506 条 Oricon 动画周榜实测得到的 2026 年代系数（BD <code>0.171×</code> / DVD <code>0.161×</code>）作为冷启动先验（<code>m=5</code>），每周二 Oricon 初动通过 <code>/pt/api/actual</code> 回填后，按 <code>0.85^周龄</code> 衰减与 <code>[0.2×, 5×]</code> Huber 截断（满 3 条实卖后锚点自动切至实测中位数）在对数空间滚动更新实时系数 <code>K_live</code>；
-      3. <strong>店头渠道修正</strong>：接入乐天 Books 动画榜（<code>003206</code>）排位与切货状态（<code>storefront</code> / <code>storeFactor</code>），捕捉日亚之外的店头分流；实卖回填校准时按 <code>Actual / (Pt × storeFactor)</code> 剥离店头倍率防重复计入。详情可切换至上方 <strong>「模型拟合与年代验证」</strong> 查看 16 年代理拟合说明。
+      3. <strong>店头渠道修正</strong>：接入乐天 Books 动画榜（<code>003206</code>）排位与切货状态（<code>storefront</code> / <code>storeFactor</code>），捕捉日亚之外的店头分流；实卖回填校准时按 <code>Actual / (Pt × storeFactor)</code> 剥离店头倍率防重复计入。<br>
+      4. <strong>收录覆盖与不漏有效 Pt 机制</strong>：通过日亚 <strong>DVD 综合榜（<code>562002</code>）前 100 名（<code>pg=1</code> + <code>pg=2</code>）</strong> 与 <strong>动画分类新品榜（<code>562020</code>）前 100 名（<code>pg=1</code> + <code>pg=2</code>）</strong> 自动发现发售日 +7 天内的全部日本动画新碟（自动剔除演唱会 / 2.5D 舞台剧 / 欧美动画）；总榜百名内直接计分，百名外通过商品页补读真实 DVD 总榜排位与官方月销标。主表默认开启 <code>仅看已采排位</code>（仅展示已完成至少一次总榜排位采样的条目），点击可随时切换查看尚未首采的新品发现与待上架池。详情可切换至上方 <strong>「模型拟合与年代验证」</strong> 查看 16 年代理拟合说明。
     </section>
   </section>
 
-  <!-- TAB 2: CALIBRATION & VALIDATION -->
+  <!-- TAB 2: SEASONAL ANIME DISC ROSTER -->
+  <section id="panelRoster" hidden>
+    <div class="kpi-grid" id="rosterKpis"></div>
+    <div class="bar">
+      <div class="controls">
+        <select id="rosterSeasonSel"><option value="2026秋">2026秋</option></select>
+        <select id="rosterCatSel">
+          <option value="regular" selected>常规 TV / 剧场版</option>
+          <option value="all">全部类别（含短篇/WEB）</option>
+          <option value="TV">仅 TV</option>
+          <option value="剧场版">仅剧场版</option>
+          <option value="短篇/特番">短篇/特番</option>
+          <option value="WEB">WEB</option>
+        </select>
+        <select id="rosterStatusSel">
+          <option value="all">全部状态</option>
+          <option value="tracking">日亚追踪中</option>
+          <option value="announced">已官宣发碟</option>
+          <option value="released">已发售</option>
+          <option value="unchecked">待核查</option>
+          <option value="unannounced">已核·未公布</option>
+          <option value="no_disc">已核·不出碟</option>
+        </select>
+      </div>
+      <div class="controls">
+        <input type="search" id="rosterSearchBox" placeholder="筛选番名 / ASIN…">
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="rosterTable" style="table-layout:fixed;width:100%">
+        <thead>
+          <tr>
+            <th style="width:44px">#</th>
+            <th>作品（中 / 日）</th>
+            <th style="width:82px">类别</th>
+            <th style="width:94px">发碟状态</th>
+            <th style="width:96px">追踪状态</th>
+            <th style="width:116px">主力卷发售日</th>
+            <th class="num" style="width:96px">总榜排位</th>
+            <th class="num" style="width:120px">平滑累计 Pt</th>
+            <th style="width:180px">备注 / 实卖</th>
+          </tr>
+        </thead>
+        <tbody id="rosterTbody"><tr><td class="empty" colspan="9">正在加载季度全番碟片表…</td></tr></tbody>
+      </table>
+    </div>
+    <section class="formula-box">
+      <strong>季度全番追踪与降载机制（试运行）：</strong>
+      每部动画拆分为 <strong>发碟状态</strong>（待核查 / 已官宣 / 已发售 / 已核·未公布 / 已核·不出碟）、<strong>追踪状态</strong>（暂未绑定 / 待首采 / 追踪中 / 已冻结）与 <strong>实卖状态</strong>（待公布 / 已回填 / 榜外）三个独立维度；<strong>尚未逐一核查官网与日亚的作品均如实标为「待核查 / 暂未绑定」，绝不擅自断言未公布或不出碟</strong>。
+      为控制日亚访问压力，仅对每部作品的<strong>主力首卷（Vol.1 / BOX1）</strong>做主动商品页巡检：总榜前 100 名免开商品页，高热（<code>#1,000</code> 内）或临发售（<code>≤14天</code>）每 <code>6h</code> 刷一次，其余在追首卷保持每 <code>24h</code> 基准日点；续卷 Vol.2+ 仅记发售日元数据，不污染首卷校准。点击已绑定 ASIN 的任意行空白处即可直接展开三联走势图。
+    </section>
+  </section>
+
+  <!-- TAB 3: CALIBRATION & VALIDATION -->
   <section id="panelCal" hidden>
     <div class="banner" style="background:#fffbeb;border-color:#fde68a;color:#78350f">
       <div><strong>口径说明（不含历史日亚排位）：</strong>原版分段公式源自 <strong>Sakura 站（后被 mzzb 沿用）</strong>。因无 2011–2026 历史日亚小时排位库，本页采用<strong>代理拟合</strong>：直接将本站 39,506 条 <strong>Oricon 动画周榜排位（#1–#30）</strong>代入 Sakura / 平滑公式（原版在 2012–2015 黄金期拟合固定比例系数 <code>k</code>），与同期 Oricon 实卖对照，仅用于粗估<strong>动画大盘年代缩水先验（EraIndex）</strong>——尚未计入三次元（演唱会/真人片）对日亚 DVD 综合榜的排位挤压及日亚渠道份额变化，真实换算系数将随后续全周期实卖回填自动校准。</div>
@@ -264,7 +322,7 @@ svg.chart{width:100%;height:auto;display:block}
 <script nonce="__NONCE__">
 'use strict';
 const $ = id => document.getElementById(id);
-let state = { tab: 'live', view: 'disc', calMed: 'BD', season: 'all', q: '', data: null, cal: null };
+let state = { tab: 'live', view: 'disc', calMed: 'BD', season: 'all', q: '', ptOnly: true, sortBy: 'pt', rosterSeason: '2026秋', rosterCat: 'regular', rosterStatus: 'all', rosterQ: '', data: null, roster: null, cal: null };
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -437,9 +495,10 @@ async function loadDetail(asin, tr) {
   const next = tr.nextElementSibling;
   if (next && next.classList.contains('detail-row')) { next.remove(); return; }
   document.querySelectorAll('tr.detail-row').forEach(el => el.remove());
+  const colSpan = tr.children.length || 10;
   const det = document.createElement('tr');
   det.className = 'detail-row';
-  det.innerHTML = '<td colspan="10">正在加载曲线…</td>';
+  det.innerHTML = `<td colspan="${colSpan}">正在加载曲线…</td>`;
   tr.after(det);
   try {
     const r = await fetch(`/pt/api/disc/${encodeURIComponent(asin)}?formula=smooth`);
@@ -494,7 +553,7 @@ async function loadDetail(asin, tr) {
     const amzLinkHtml = isRealAsin
       ? `<a class="amz-link" href="https://www.amazon.co.jp/dp/${encodeURIComponent(asin)}" target="_blank" rel="noopener noreferrer">打开日亚商品页 ↗</a>`
       : `<a class="amz-link" href="https://www.amazon.co.jp/s?k=${encodeURIComponent((j.disc.title || j.disc.workGroup || '').replace(/（.*?）|\(.*?\)/g, '').trim() + ' Blu-ray')}&i=dvd" target="_blank" rel="noopener noreferrer">去日亚搜索 ↗</a>`;
-    det.innerHTML = `<td colspan="10">
+    det.innerHTML = `<td colspan="${colSpan}">
       ${covBanner}
       <div class="grid3">
         <div class="card"><h3>平滑累计 Pt 走势</h3>${ptSvg}</div>
@@ -525,7 +584,7 @@ async function loadDetail(asin, tr) {
       });
     });
   } catch (e) {
-    det.innerHTML = `<td colspan="10">加载失败：${esc(e.message)}</td>`;
+    det.innerHTML = `<td colspan="${colSpan}">加载失败：${esc(e.message)}</td>`;
   }
 }
 
@@ -626,7 +685,15 @@ function renderLive() {
   badge.className = 'pill ' + (data.hasLiveData ? 'pill-live' : 'pill-seed');
 
   const lastOkIso = data.lastSuccessAt || data.updatedAt;
-  const lastSnap = lastOkIso ? new Date(lastOkIso).toLocaleString('zh-CN', { hour12: false }) : '尚未收到实时推送（当前展示 2026秋 重点观察池）';
+  const fmtLocalTime = iso => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  $('lastUpdatedLabel').textContent = lastOkIso ? `上次更新时间：${fmtLocalTime(lastOkIso)}` : '上次更新时间：尚未采样';
+  const lastSnap = lastOkIso ? fmtLocalTime(lastOkIso) : '尚未收到实时推送（当前展示 2026秋 重点观察池）';
   const boardEntries = Object.entries(data.lastBoardSnapshots || {});
   const boards = boardEntries.map(([k, v]) => `${k}: ${v.status} (${v.count}条)`).join(' / ');
   const blockedBoards = boardEntries.filter(([, v]) => v.status !== 'ok').map(([k]) => k);
@@ -638,10 +705,17 @@ function renderLive() {
   $('metaBanner').innerHTML = `<div><strong>最近有效采样：</strong>${esc(lastSnap)}${boards ? ' · ' + esc(boards) : ''}${blockedWarn}</div><div><strong>动态系数 K_live：</strong>BD <code>${esc(data.eraIndex?.BD)}×</code> / DVD <code>${esc(data.eraIndex?.DVD)}×</code>（${esc(calTag)}） · <strong>追踪单品：</strong>${data.discCount}</div>`;
 
   const q = state.q.trim().toLowerCase();
+  const hasRankedPt = d => !d.isWatchlist && (d.thisRank != null || (d.totalPt || 0) > 0);
+  const sortRows = arr => {
+    if (state.sortBy !== 'release') return arr;
+    return arr.slice().sort((a, b) => (a.releaseDate || '9999-99-99').localeCompare(b.releaseDate || '9999-99-99') || (b.totalPt || 0) - (a.totalPt || 0));
+  };
   if (state.view === 'disc') {
     applyPtCols('disc');
-    const rows = (data.discs || []).filter(d => !q || (d.title + ' ' + d.titleCn + ' ' + d.workGroup + ' ' + d.asin).toLowerCase().includes(q));
-    if (!rows.length) { $('tbody').innerHTML = '<tr><td class="empty" colspan="10">无匹配追踪单品</td></tr>'; return; }
+    let rows = (data.discs || []).filter(d => !q || (d.title + ' ' + d.titleCn + ' ' + d.workGroup + ' ' + d.asin).toLowerCase().includes(q));
+    if (state.ptOnly) rows = rows.filter(hasRankedPt);
+    rows = sortRows(rows);
+    if (!rows.length) { $('tbody').innerHTML = '<tr><td class="empty" colspan="10">无匹配追踪单品（可取消「仅看已采排位」查看全部）</td></tr>'; return; }
     const amzUrlFor = d => {
       const real = /^[A-Z0-9]{10}$/i.test(d.asin) && !/^(?:WATCH|SEED)/i.test(d.asin);
       return real
@@ -683,8 +757,10 @@ function renderLive() {
     }));
   } else {
     applyPtCols('work');
-    const rows = (data.works || []).filter(w => !q || w.workGroup.toLowerCase().includes(q));
-    if (!rows.length) { $('tbody').innerHTML = '<tr><td class="empty" colspan="8">无匹配作品</td></tr>'; return; }
+    let rows = (data.works || []).filter(w => !q || w.workGroup.toLowerCase().includes(q));
+    if (state.ptOnly) rows = rows.filter(w => !w.isWatchlist && (w.bestRank != null || (w.totalPt || 0) > 0));
+    rows = sortRows(rows);
+    if (!rows.length) { $('tbody').innerHTML = '<tr><td class="empty" colspan="8">无匹配作品（可取消「仅看已采排位」查看全部）</td></tr>'; return; }
     $('tbody').innerHTML = rows.map((w, i) => `
       <tr>
         <td class="num">${i + 1}</td>
@@ -769,6 +845,116 @@ async function fetchSummary() {
   renderLive();
 }
 
+async function fetchRoster() {
+  const r = await fetch(`/pt/api/roster?formula=smooth&season=${encodeURIComponent(state.rosterSeason)}&category=${encodeURIComponent(state.rosterCat)}`);
+  state.roster = await r.json();
+  const sel = $('rosterSeasonSel');
+  const prev = state.rosterSeason;
+  const seasons = state.roster.seasons || [];
+  sel.innerHTML = seasons.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('') + '<option value="all">全部季度</option>';
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+  else if (seasons.length) { state.rosterSeason = seasons[0]; sel.value = seasons[0]; }
+  renderRoster();
+}
+
+function renderRoster() {
+  const data = state.roster;
+  if (!data) return;
+  const st = data.stats || {};
+  const rateNote = st.announcedRatePct != null
+    ? `已官宣发碟率 ${Number(st.announcedRatePct).toFixed(1)}%（已发售 ${fmt(st.releasedCount || 0)}）`
+    : `尚有 ${fmt(st.uncheckedCount || 0)} 部待核查（核完后计算发碟率）`;
+  const rUpd = data.updatedAt ? new Date(data.updatedAt) : null;
+  const rUpdStr = rUpd && !Number.isNaN(rUpd.getTime())
+    ? `${rUpd.getFullYear()}-${String(rUpd.getMonth()+1).padStart(2,'0')}-${String(rUpd.getDate()).padStart(2,'0')} ${String(rUpd.getHours()).padStart(2,'0')}:${String(rUpd.getMinutes()).padStart(2,'0')}`
+    : '—';
+  $('rosterKpis').innerHTML = `
+    <div class="card"><div class="kpi-label">本季常规新番</div><div class="kpi-val">${fmt(st.regularTotal || 0)}</div><div class="kpi-note">总收录 ${fmt(st.total || 0)} 部 · 番表更新 ${esc(rUpdStr)}</div></div>
+    <div class="card"><div class="kpi-label">已发现发碟 / 已发售</div><div class="kpi-val" style="color:var(--accent)">${fmt(st.announcedCount || 0)}</div><div class="kpi-note">${rateNote}</div></div>
+    <div class="card"><div class="kpi-label">日亚 Pt 追踪中</div><div class="kpi-val" style="color:var(--ok)">${fmt(st.trackingCount || 0)}</div><div class="kpi-note">主力首卷日更 · 榜内免查</div></div>
+    <div class="card"><div class="kpi-label">实卖回填 / 确认不出碟</div><div class="kpi-val">${fmt(st.actualCount || 0)} / ${fmt(st.noDiscCount || 0)}</div><div class="kpi-note">已核实卖与明确不出碟</div></div>
+  `;
+  const discLabel = {
+    unchecked: '<span class="pill pill-seed" title="尚未核查官网与日亚，不代表未发碟">待核查</span>',
+    unannounced: '<span class="pill pill-seed">已核·未公布</span>',
+    announced: '<span class="pill pill-info">已官宣</span>',
+    released: '<span class="pill pill-best">已发售</span>',
+    no_disc: '<span class="pill pill-bad">已核·不出碟</span>',
+    cancelled: '<span class="pill pill-bad">取消</span>',
+  };
+  const trackLabel = {
+    tracking: '<span class="pill pill-live">追踪中</span>',
+    pending_sample: '<span class="pill pill-warn">待首采</span>',
+    unmatched: '<span class="pill pill-seed" title="尚未匹配到日亚 ASIN，不代表未上架">暂未绑定</span>',
+    unlisted: '<span class="pill pill-seed">已核·未上架</span>',
+    stopped: '<span class="pill pill-seed">已冻结</span>',
+  };
+  const q = state.rosterQ.trim().toLowerCase();
+  const rows = (data.items || []).filter(x => {
+    if (state.rosterStatus === 'tracking' && x.trackingStatus !== 'tracking') return false;
+    else if (state.rosterStatus !== 'all' && state.rosterStatus !== 'tracking' && x.discStatus !== state.rosterStatus) return false;
+    if (q && !(x.titleJp + ' ' + x.titleCn + ' ' + (x.primaryAsin || '') + ' ' + (x.note || '')).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  if (!rows.length) {
+    $('rosterTbody').innerHTML = '<tr><td class="empty" colspan="9">当前筛选条件下暂无条目</td></tr>';
+    return;
+  }
+  const volBadgeOf = x => {
+    if (!x.primaryAsin) return '';
+    const t = String(x.primaryTitle || x.titleJp || '').normalize('NFKC');
+    const med = x.media === 'DVD' ? 'DVD' : 'BD';
+    let v = '';
+    const mVol = t.match(/(?:vol\.?\s*|第\s*)(\d{1,2})(?:\s*巻)?/i) || t.match(/chapter\s*(\d{1,2})/i);
+    if (/blu-?ray\s*box|dvd\s*box|bd-?box/i.test(t)) {
+      const mBox = t.match(/box\s*(\d)/i);
+      v = mBox ? `BOX${mBox[1]}` : 'BOX';
+    } else if (mVol) {
+      v = `Vol.${Number(mVol[1])}`;
+    } else if (/上巻/.test(t)) v = '上卷';
+    else if (/下巻/.test(t)) v = '下卷';
+    else if (/[！!]\s*([1-9])(?:\(|（|\s|$)/.test(t)) v = `Vol.${t.match(/[！!]\s*([1-9])(?:\(|（|\s|$)/)[1]}`;
+    else if (/\s+([1-9])(?:\s*[\(（\[]|$)/.test(t)) v = `Vol.${t.match(/\s+([1-9])(?:\s*[\(（\[]|$)/)[1]}`;
+    else if (x.category === '剧场版') v = /特装|限定/.test(t) ? '特装版' : '通常版';
+    else if (x.volumeCount === 1) v = '全1卷';
+    else v = 'Vol.1';
+    return `<span class="pill ${med === 'DVD' ? 'pill-warn' : 'pill-info'}" title="当前绑定主力追踪卷：${esc(x.primaryTitle || x.primaryAsin)}">${esc(v + ' ' + med)}</span>`;
+  };
+  $('rosterTbody').innerHTML = rows.map((x, i) => {
+    const hasAsin = Boolean(x.primaryAsin && /^[A-Z0-9]{10}$/i.test(x.primaryAsin));
+    const link = hasAsin
+      ? `https://www.amazon.co.jp/dp/${encodeURIComponent(x.primaryAsin)}`
+      : (x.officialUrl || `https://www.amazon.co.jp/s?k=${encodeURIComponent(x.titleJp + ' Blu-ray')}&i=dvd`);
+    const rankStr = x.thisRank != null ? `#${fmt(x.thisRank)} ${rankDelta(x.thisRank, x.prevRank)}` : '—';
+    const ptStr = x.totalPt != null ? `${fmt(x.totalPt)}<div class="title-sub">折算 ${fmt(x.eraScaledPt)}</div>` : '—';
+    const noteCell = x.actualUnits != null
+      ? `<span class="pill pill-best">实卖 ${fmt(x.actualUnits)}</span>${x.note ? '<div class="title-sub">' + esc(x.note) + '</div>' : ''}`
+      : (x.note ? `<span class="title-sub">${esc(x.note)}</span>` : '<span class="title-sub">—</span>');
+    const subRaw = (x.primaryTitle && x.primaryTitle.toUpperCase() !== String(x.primaryAsin || '').toUpperCase()) ? x.primaryTitle : x.titleJp;
+    return `
+      <tr class="${hasAsin ? 'row' : ''}" ${hasAsin ? `data-asin="${esc(x.primaryAsin)}"` : ''}>
+        <td class="num">${i + 1}</td>
+        <td class="title-cell">
+          <div class="title-main"><a class="title-link" href="${link}" target="_blank" rel="noopener noreferrer">${esc(x.titleCn || x.titleJp)}</a>${volBadgeOf(x)}${x.boughtPastMonth?.minUnits ? `<span class="pill pill-info">月销 ${fmt(x.boughtPastMonth.minUnits)}+</span>` : ''}</div>
+          <div class="sub-line"><span class="sub-raw" title="${esc(subRaw)}">${esc(subRaw)}</span><span class="sub-meta">${hasAsin ? `· <code>${esc(x.primaryAsin)}</code>` : ''} · ${esc(x.season)}${x.price ? ' · ' + esc(x.price) : ''}</span></div>
+        </td>
+        <td><span class="pill pill-seed">${esc(x.category)}</span></td>
+        <td>${discLabel[x.discStatus] || esc(x.discStatus)}</td>
+        <td>${trackLabel[x.trackingStatus] || esc(x.trackingStatus)}</td>
+        <td style="white-space:nowrap">${esc(x.releaseStartDate || '—')}<div class="title-sub">${esc(surplusText(x.surplusDays))}</div></td>
+        <td class="num">${rankStr}</td>
+        <td class="num">${ptStr}</td>
+        <td>${noteCell}</td>
+      </tr>`;
+  }).join('');
+  $('rosterTbody').querySelectorAll('tr.row[data-asin]').forEach(tr => {
+    tr.addEventListener('click', e => {
+      if (e.target.closest('a')) return;
+      loadDetail(tr.dataset.asin, tr);
+    });
+  });
+}
+
 async function fetchCalibration() {
   if (!state.cal) {
     const r = await fetch('/pt/api/calibration');
@@ -780,21 +966,31 @@ async function fetchCalibration() {
 function switchTab(tab) {
   state.tab = tab;
   $('tabLive').classList.toggle('active', tab === 'live');
+  $('tabRoster').classList.toggle('active', tab === 'roster');
   $('tabCal').classList.toggle('active', tab === 'cal');
   $('panelLive').hidden = tab !== 'live';
+  $('panelRoster').hidden = tab !== 'roster';
   $('panelCal').hidden = tab !== 'cal';
+  if (tab === 'roster') fetchRoster();
   if (tab === 'cal') fetchCalibration();
 }
 
 $('tabLive').onclick = () => switchTab('live');
+$('tabRoster').onclick = () => switchTab('roster');
 $('tabCal').onclick = () => switchTab('cal');
+$('rosterSeasonSel').onchange = e => { state.rosterSeason = e.target.value; fetchRoster(); };
+$('rosterCatSel').onchange = e => { state.rosterCat = e.target.value; fetchRoster(); };
+$('rosterStatusSel').onchange = e => { state.rosterStatus = e.target.value; renderRoster(); };
+$('rosterSearchBox').oninput = e => { state.rosterQ = e.target.value; renderRoster(); };
 $('viewDiscBtn').onclick = () => { state.view = 'disc'; $('viewDiscBtn').classList.add('active'); $('viewWorkBtn').classList.remove('active'); renderLive(); };
 $('viewWorkBtn').onclick = () => { state.view = 'work'; $('viewWorkBtn').classList.add('active'); $('viewDiscBtn').classList.remove('active'); renderLive(); };
 $('calBdBtn').onclick = () => { state.calMed = 'BD'; $('calBdBtn').classList.add('active'); $('calDvdBtn').classList.remove('active'); renderCalibration(); };
 $('calDvdBtn').onclick = () => { state.calMed = 'DVD'; $('calDvdBtn').classList.add('active'); $('calBdBtn').classList.remove('active'); renderCalibration(); };
 $('seasonSel').onchange = e => { state.season = e.target.value; fetchSummary(); };
+$('sortSel').onchange = e => { state.sortBy = e.target.value; renderLive(); };
+$('ptOnlyBtn').onclick = () => { state.ptOnly = !state.ptOnly; $('ptOnlyBtn').classList.toggle('active', state.ptOnly); renderLive(); };
 $('searchBox').oninput = e => { state.q = e.target.value; renderLive(); };
-$('refreshBtn').onclick = () => { fetchSummary(); if (state.tab === 'cal') { state.cal = null; fetchCalibration(); } };
+$('refreshBtn').onclick = () => { fetchSummary(); if (state.tab === 'roster') fetchRoster(); if (state.tab === 'cal') { state.cal = null; fetchCalibration(); } };
 fetchSummary();
 </script>
 </body>
