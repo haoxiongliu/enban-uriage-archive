@@ -19,9 +19,24 @@
 
 ---
 
-## 二、静态 JSON API 速查（零部署、适合机器人与脚本）
+## 二、动态搜索 API & 静态 JSON API（适合 QQ 机器人与脚本）
 
-本仓库通过 GitHub Pages 与 jsDelivr 免费提供原生 HTTPS + CORS 静态 JSON 接口，不消耗任何服务器带宽：
+### 1. 实时动态 API（Cloudflare Workers，支持中文/日文/别名模糊速查）
+
+无需拉取全量文件，直接按 URL 参数查询，免费走 Cloudflare 边缘节点（不消耗主站服务器带宽）：
+
+- **按片名/简称搜销量（JSON）**：  
+  `https://enban-api.enkanrec.workers.dev/search?q=芙莉莲`
+- **QQ 群机器人纯文本速查（直接回复进群）**：  
+  `https://enban-api.enkanrec.workers.dev/search?q=芙莉莲&format=text`
+- **按年份 / 季度 / 分类查排行**：  
+  `https://enban-api.enkanrec.workers.dev/rank?year=2026&cat=TV&limit=10&format=text`
+- **按编号查单部作品**：  
+  `https://enban-api.enkanrec.workers.dev/work/1676?format=text`
+
+### 2. 静态 JSON API（GitHub Pages / jsDelivr）
+
+本仓库同时提供原生 HTTPS + CORS 静态 JSON 文件，适合批量分析或离线缓存：
 
 | 接口 | GitHub Pages 地址 | 说明 |
 | --- | --- | --- |
