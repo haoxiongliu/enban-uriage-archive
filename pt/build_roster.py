@@ -166,13 +166,13 @@ MANUAL_ROSTER_EXTRAS = [
         'season': '2026秋',
         'category': 'TV',
         'titleJp': '名探偵プリキュア！',
-        'titleCn': '名侦探光之美少女！（年番跨季）',
+        'titleCn': '名侦探光之美少女！',
         'discStatus': 'announced',
         'volumeCount': 4,
         'releaseStartDate': '2027-01-27',
         'primaryAsin': 'B0GS9PV6BX',
         'asins': ['B0GS9PV6BX', 'B0GS9KL1X7', 'B0GS9KTMC1', 'B0GSPKVZR5'],
-        'note': 'BD 全4卷（vol.2 2027-01-27 发售，vol.2–4 共享父体排名）',
+        'note': '年番跨季 · BD 全4卷（vol.2 2027-01-27 发售，vol.2–4 共享父体排名）',
     },
 ]
 
