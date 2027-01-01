@@ -3,6 +3,7 @@
 > 收录 **4,345** 部作品卷均汇总、**34,461** 条分卷记录、**2,025** 张一手 Oricon 榜单（2011–2026 周榜、2009–2026 半年榜／年榜，以及 **2000-04 至 2022-01 全史 302 期 Newtype 月榜**）。
 >
 > - 在线主站：https://enbanuriage.top/
+> - 2027 实时日亚动画 Pt 追踪站：https://enbanuriage.top/pt
 > - 静态网页镜像（GitHub Pages）：https://haoxiongliu.github.io/enban-uriage-archive/
 > - 纠错与反馈：https://github.com/haoxiongliu/enban-uriage-archive/issues/new
 
