@@ -1,0 +1,696 @@
+{
+  "generatedAt": "2027-01-01T08:14:01.843Z",
+  "source": "enbanuriage.top 2011–2026 Oricon 一手动画 BD/DVD 周榜全集（实卖枚数 vs 排位）",
+  "split": {
+    "trainYears": "2011–2021",
+    "valYears": "2022–2026（严格时间外滚动验证：预测第 t 年仅使用 ≤ t-1 年数据，零未来泄露）"
+  },
+  "totalObservations": 39506,
+  "weeklyChartsScanned": 1661,
+  "media": {
+    "BD": {
+      "trainN": 11307,
+      "valN": 5244,
+      "withinGamma": 1.144,
+      "eraFactor2026vs2013": 0.171,
+      "latestScaleK": 0.37,
+      "models": {
+        "mzzbFixed": {
+          "label": "Sakura 原版分段公式（mzzb 沿用 · 2012–2015 固定基准）",
+          "train": {
+            "n": 11307,
+            "r2Log": 0.3862,
+            "mdape": 73.2,
+            "mape": 131
+          },
+          "val": {
+            "n": 5244,
+            "r2Log": -0.7599,
+            "mdape": 414,
+            "mape": 502.4
+          }
+        },
+        "smoothFixed": {
+          "label": "Sakura 平滑改良公式（无年代缩放）",
+          "train": {
+            "n": 11307,
+            "r2Log": 0.4696,
+            "mdape": 63.4,
+            "mape": 87.9
+          },
+          "val": {
+            "n": 5244,
+            "r2Log": -0.2544,
+            "mdape": 264.8,
+            "mape": 343.5
+          }
+        },
+        "smoothEra": {
+          "label": "Sakura 平滑改良 + 年代动态缩放（当前采用）",
+          "train": {
+            "n": 11307,
+            "r2Log": 0.5115,
+            "mdape": 63.9,
+            "mape": 94.3
+          },
+          "val": {
+            "n": 5244,
+            "r2Log": 0.4455,
+            "mdape": 74.1,
+            "mape": 114
+          }
+        }
+      },
+      "yearlyStats": [
+        {
+          "year": 2011,
+          "n": 1093,
+          "scaleK": 2.306,
+          "medianRank1": 16906,
+          "medianRank10": 1278,
+          "medianRank20": 1227,
+          "eraIndex": 1.064
+        },
+        {
+          "year": 2012,
+          "n": 802,
+          "scaleK": 1.812,
+          "medianRank1": 7703,
+          "medianRank10": 1035,
+          "medianRank20": 701,
+          "eraIndex": 0.836
+        },
+        {
+          "year": 2013,
+          "n": 556,
+          "scaleK": 2.168,
+          "medianRank1": 22304,
+          "medianRank10": 3080,
+          "medianRank20": null,
+          "eraIndex": 1
+        },
+        {
+          "year": 2014,
+          "n": 635,
+          "scaleK": 2.201,
+          "medianRank1": 14438,
+          "medianRank10": 2238,
+          "medianRank20": null,
+          "eraIndex": 1.015
+        },
+        {
+          "year": 2015,
+          "n": 971,
+          "scaleK": 1.865,
+          "medianRank1": 13106,
+          "medianRank10": 1098,
+          "medianRank20": 564,
+          "eraIndex": 0.86
+        },
+        {
+          "year": 2016,
+          "n": 1155,
+          "scaleK": 1.679,
+          "medianRank1": 12924,
+          "medianRank10": 980,
+          "medianRank20": 470,
+          "eraIndex": 0.774
+        },
+        {
+          "year": 2017,
+          "n": 1001,
+          "scaleK": 1.773,
+          "medianRank1": 17046,
+          "medianRank10": 1083,
+          "medianRank20": 597,
+          "eraIndex": 0.818
+        },
+        {
+          "year": 2018,
+          "n": 1434,
+          "scaleK": 1.242,
+          "medianRank1": 11584,
+          "medianRank10": 787,
+          "medianRank20": 367,
+          "eraIndex": 0.573
+        },
+        {
+          "year": 2019,
+          "n": 1466,
+          "scaleK": 1.078,
+          "medianRank1": 8617,
+          "medianRank10": 874,
+          "medianRank20": 336,
+          "eraIndex": 0.497
+        },
+        {
+          "year": 2020,
+          "n": 1148,
+          "scaleK": 0.91,
+          "medianRank1": 8338,
+          "medianRank10": 633,
+          "medianRank20": 292,
+          "eraIndex": 0.42
+        },
+        {
+          "year": 2021,
+          "n": 1046,
+          "scaleK": 1.041,
+          "medianRank1": 13256,
+          "medianRank10": 575,
+          "medianRank20": 274,
+          "eraIndex": 0.48
+        },
+        {
+          "year": 2022,
+          "n": 1047,
+          "scaleK": 0.598,
+          "medianRank1": 6750,
+          "medianRank10": 366,
+          "medianRank20": 168,
+          "eraIndex": 0.276
+        },
+        {
+          "year": 2023,
+          "n": 1042,
+          "scaleK": 0.612,
+          "medianRank1": 7136,
+          "medianRank10": 355,
+          "medianRank20": 163,
+          "eraIndex": 0.282
+        },
+        {
+          "year": 2024,
+          "n": 1065,
+          "scaleK": 0.577,
+          "medianRank1": 5665,
+          "medianRank10": 365,
+          "medianRank20": 173,
+          "eraIndex": 0.266
+        },
+        {
+          "year": 2025,
+          "n": 1046,
+          "scaleK": 0.373,
+          "medianRank1": 4389,
+          "medianRank10": 221,
+          "medianRank20": 115,
+          "eraIndex": 0.172
+        },
+        {
+          "year": 2026,
+          "n": 1044,
+          "scaleK": 0.37,
+          "medianRank1": 3181,
+          "medianRank10": 225,
+          "medianRank20": 101,
+          "eraIndex": 0.171
+        }
+      ],
+      "valCurvePoints": [
+        {
+          "rank": 1,
+          "actualMedian": 5053,
+          "predMzzbFixed": 11385,
+          "predSmoothFixed": 12156,
+          "predSmoothEra": 2735
+        },
+        {
+          "rank": 2,
+          "actualMedian": 2250,
+          "predMzzbFixed": 6274,
+          "predSmoothFixed": 5932,
+          "predSmoothEra": 1383
+        },
+        {
+          "rank": 3,
+          "actualMedian": 1368,
+          "predMzzbFixed": 4427,
+          "predSmoothFixed": 3899,
+          "predSmoothEra": 929
+        },
+        {
+          "rank": 4,
+          "actualMedian": 979,
+          "predMzzbFixed": 3457,
+          "predSmoothFixed": 2895,
+          "predSmoothEra": 700
+        },
+        {
+          "rank": 5,
+          "actualMedian": 715,
+          "predMzzbFixed": 2854,
+          "predSmoothFixed": 2298,
+          "predSmoothEra": 562
+        },
+        {
+          "rank": 6,
+          "actualMedian": 542,
+          "predMzzbFixed": 2440,
+          "predSmoothFixed": 1903,
+          "predSmoothEra": 470
+        },
+        {
+          "rank": 7,
+          "actualMedian": 481,
+          "predMzzbFixed": 2137,
+          "predSmoothFixed": 1622,
+          "predSmoothEra": 404
+        },
+        {
+          "rank": 8,
+          "actualMedian": 418,
+          "predMzzbFixed": 1905,
+          "predSmoothFixed": 1413,
+          "predSmoothEra": 354
+        },
+        {
+          "rank": 9,
+          "actualMedian": 357,
+          "predMzzbFixed": 1722,
+          "predSmoothFixed": 1251,
+          "predSmoothEra": 315
+        },
+        {
+          "rank": 10,
+          "actualMedian": 308,
+          "predMzzbFixed": 1573,
+          "predSmoothFixed": 1121,
+          "predSmoothEra": 284
+        },
+        {
+          "rank": 11,
+          "actualMedian": 278,
+          "predMzzbFixed": 1528,
+          "predSmoothFixed": 1025,
+          "predSmoothEra": 261
+        },
+        {
+          "rank": 12,
+          "actualMedian": 258,
+          "predMzzbFixed": 1420,
+          "predSmoothFixed": 945,
+          "predSmoothEra": 242
+        },
+        {
+          "rank": 13,
+          "actualMedian": 224,
+          "predMzzbFixed": 1328,
+          "predSmoothFixed": 878,
+          "predSmoothEra": 225
+        },
+        {
+          "rank": 14,
+          "actualMedian": 203,
+          "predMzzbFixed": 1248,
+          "predSmoothFixed": 820,
+          "predSmoothEra": 211
+        },
+        {
+          "rank": 15,
+          "actualMedian": 189,
+          "predMzzbFixed": 1178,
+          "predSmoothFixed": 769,
+          "predSmoothEra": 199
+        },
+        {
+          "rank": 16,
+          "actualMedian": 176,
+          "predMzzbFixed": 1116,
+          "predSmoothFixed": 725,
+          "predSmoothEra": 188
+        },
+        {
+          "rank": 17,
+          "actualMedian": 167,
+          "predMzzbFixed": 1061,
+          "predSmoothFixed": 687,
+          "predSmoothEra": 178
+        },
+        {
+          "rank": 18,
+          "actualMedian": 159,
+          "predMzzbFixed": 1011,
+          "predSmoothFixed": 652,
+          "predSmoothEra": 170
+        },
+        {
+          "rank": 19,
+          "actualMedian": 147,
+          "predMzzbFixed": 967,
+          "predSmoothFixed": 621,
+          "predSmoothEra": 162
+        },
+        {
+          "rank": 20,
+          "actualMedian": 143,
+          "predMzzbFixed": 926,
+          "predSmoothFixed": 593,
+          "predSmoothEra": 155
+        }
+      ]
+    },
+    "DVD": {
+      "trainN": 15125,
+      "valN": 7830,
+      "withinGamma": 1.198,
+      "eraFactor2026vs2013": 0.161,
+      "latestScaleK": 0.1,
+      "models": {
+        "mzzbFixed": {
+          "label": "Sakura 原版分段公式（mzzb 沿用 · 2012–2015 固定基准）",
+          "train": {
+            "n": 15125,
+            "r2Log": 0.3872,
+            "mdape": 68.5,
+            "mape": 98.5
+          },
+          "val": {
+            "n": 7830,
+            "r2Log": -1.9769,
+            "mdape": 320.5,
+            "mape": 359.3
+          }
+        },
+        "smoothFixed": {
+          "label": "Sakura 平滑改良公式（无年代缩放）",
+          "train": {
+            "n": 15125,
+            "r2Log": 0.5212,
+            "mdape": 49.1,
+            "mape": 60.8
+          },
+          "val": {
+            "n": 7830,
+            "r2Log": -0.7827,
+            "mdape": 186.8,
+            "mape": 222.1
+          }
+        },
+        "smoothEra": {
+          "label": "Sakura 平滑改良 + 年代动态缩放（当前采用）",
+          "train": {
+            "n": 15125,
+            "r2Log": 0.6684,
+            "mdape": 39.7,
+            "mape": 59.1
+          },
+          "val": {
+            "n": 7830,
+            "r2Log": 0.677,
+            "mdape": 32,
+            "mape": 45.3
+          }
+        }
+      },
+      "yearlyStats": [
+        {
+          "year": 2011,
+          "n": 1213,
+          "scaleK": 0.944,
+          "medianRank1": 9750,
+          "medianRank10": 1262,
+          "medianRank20": 791,
+          "eraIndex": 1.524
+        },
+        {
+          "year": 2012,
+          "n": 1254,
+          "scaleK": 0.599,
+          "medianRank1": 3833,
+          "medianRank10": 900,
+          "medianRank20": 739,
+          "eraIndex": 0.968
+        },
+        {
+          "year": 2013,
+          "n": 1072,
+          "scaleK": 0.619,
+          "medianRank1": 8164,
+          "medianRank10": 843,
+          "medianRank20": 642,
+          "eraIndex": 1
+        },
+        {
+          "year": 2014,
+          "n": 1049,
+          "scaleK": 0.466,
+          "medianRank1": 7315,
+          "medianRank10": 717,
+          "medianRank20": 447,
+          "eraIndex": 0.753
+        },
+        {
+          "year": 2015,
+          "n": 1371,
+          "scaleK": 0.467,
+          "medianRank1": 4513,
+          "medianRank10": 775,
+          "medianRank20": 386,
+          "eraIndex": 0.754
+        },
+        {
+          "year": 2016,
+          "n": 1551,
+          "scaleK": 0.396,
+          "medianRank1": 5239,
+          "medianRank10": 647,
+          "medianRank20": 317,
+          "eraIndex": 0.64
+        },
+        {
+          "year": 2017,
+          "n": 1345,
+          "scaleK": 0.388,
+          "medianRank1": 5641,
+          "medianRank10": 798,
+          "medianRank20": 278,
+          "eraIndex": 0.626
+        },
+        {
+          "year": 2018,
+          "n": 1590,
+          "scaleK": 0.33,
+          "medianRank1": 3343,
+          "medianRank10": 606,
+          "medianRank20": 303,
+          "eraIndex": 0.533
+        },
+        {
+          "year": 2019,
+          "n": 1560,
+          "scaleK": 0.255,
+          "medianRank1": 2574,
+          "medianRank10": 415,
+          "medianRank20": 223,
+          "eraIndex": 0.412
+        },
+        {
+          "year": 2020,
+          "n": 1560,
+          "scaleK": 0.226,
+          "medianRank1": 2905,
+          "medianRank10": 329,
+          "medianRank20": 200,
+          "eraIndex": 0.365
+        },
+        {
+          "year": 2021,
+          "n": 1560,
+          "scaleK": 0.202,
+          "medianRank1": 3427,
+          "medianRank10": 300,
+          "medianRank20": 174,
+          "eraIndex": 0.326
+        },
+        {
+          "year": 2022,
+          "n": 1560,
+          "scaleK": 0.157,
+          "medianRank1": 2031,
+          "medianRank10": 229,
+          "medianRank20": 148,
+          "eraIndex": 0.254
+        },
+        {
+          "year": 2023,
+          "n": 1560,
+          "scaleK": 0.151,
+          "medianRank1": 1908,
+          "medianRank10": 258,
+          "medianRank20": 134,
+          "eraIndex": 0.244
+        },
+        {
+          "year": 2024,
+          "n": 1590,
+          "scaleK": 0.154,
+          "medianRank1": 2296,
+          "medianRank10": 252,
+          "medianRank20": 135,
+          "eraIndex": 0.249
+        },
+        {
+          "year": 2025,
+          "n": 1560,
+          "scaleK": 0.117,
+          "medianRank1": 783,
+          "medianRank10": 199,
+          "medianRank20": 118,
+          "eraIndex": 0.188
+        },
+        {
+          "year": 2026,
+          "n": 1560,
+          "scaleK": 0.1,
+          "medianRank1": 1334,
+          "medianRank10": 143,
+          "medianRank20": 86,
+          "eraIndex": 0.161
+        }
+      ],
+      "valCurvePoints": [
+        {
+          "rank": 1,
+          "actualMedian": 1546,
+          "predMzzbFixed": 4363,
+          "predSmoothFixed": 4774,
+          "predSmoothEra": 1309
+        },
+        {
+          "rank": 2,
+          "actualMedian": 780,
+          "predMzzbFixed": 2692,
+          "predSmoothFixed": 2598,
+          "predSmoothEra": 734
+        },
+        {
+          "rank": 3,
+          "actualMedian": 562,
+          "predMzzbFixed": 2029,
+          "predSmoothFixed": 1820,
+          "predSmoothEra": 523
+        },
+        {
+          "rank": 4,
+          "actualMedian": 434,
+          "predMzzbFixed": 1661,
+          "predSmoothFixed": 1414,
+          "predSmoothEra": 411
+        },
+        {
+          "rank": 5,
+          "actualMedian": 358,
+          "predMzzbFixed": 1421,
+          "predSmoothFixed": 1163,
+          "predSmoothEra": 341
+        },
+        {
+          "rank": 6,
+          "actualMedian": 322,
+          "predMzzbFixed": 1252,
+          "predSmoothFixed": 991,
+          "predSmoothEra": 293
+        },
+        {
+          "rank": 7,
+          "actualMedian": 290,
+          "predMzzbFixed": 1124,
+          "predSmoothFixed": 865,
+          "predSmoothEra": 258
+        },
+        {
+          "rank": 8,
+          "actualMedian": 262,
+          "predMzzbFixed": 1024,
+          "predSmoothFixed": 770,
+          "predSmoothEra": 231
+        },
+        {
+          "rank": 9,
+          "actualMedian": 236,
+          "predMzzbFixed": 944,
+          "predSmoothFixed": 694,
+          "predSmoothEra": 209
+        },
+        {
+          "rank": 10,
+          "actualMedian": 222,
+          "predMzzbFixed": 877,
+          "predSmoothFixed": 633,
+          "predSmoothEra": 191
+        },
+        {
+          "rank": 11,
+          "actualMedian": 205,
+          "predMzzbFixed": 821,
+          "predSmoothFixed": 582,
+          "predSmoothEra": 177
+        },
+        {
+          "rank": 12,
+          "actualMedian": 192,
+          "predMzzbFixed": 772,
+          "predSmoothFixed": 539,
+          "predSmoothEra": 164
+        },
+        {
+          "rank": 13,
+          "actualMedian": 177,
+          "predMzzbFixed": 730,
+          "predSmoothFixed": 503,
+          "predSmoothEra": 154
+        },
+        {
+          "rank": 14,
+          "actualMedian": 168,
+          "predMzzbFixed": 694,
+          "predSmoothFixed": 471,
+          "predSmoothEra": 144
+        },
+        {
+          "rank": 15,
+          "actualMedian": 159,
+          "predMzzbFixed": 661,
+          "predSmoothFixed": 443,
+          "predSmoothEra": 136
+        },
+        {
+          "rank": 16,
+          "actualMedian": 150,
+          "predMzzbFixed": 632,
+          "predSmoothFixed": 419,
+          "predSmoothEra": 129
+        },
+        {
+          "rank": 17,
+          "actualMedian": 142,
+          "predMzzbFixed": 606,
+          "predSmoothFixed": 397,
+          "predSmoothEra": 123
+        },
+        {
+          "rank": 18,
+          "actualMedian": 135,
+          "predMzzbFixed": 582,
+          "predSmoothFixed": 378,
+          "predSmoothEra": 117
+        },
+        {
+          "rank": 19,
+          "actualMedian": 129,
+          "predMzzbFixed": 561,
+          "predSmoothFixed": 360,
+          "predSmoothEra": 112
+        },
+        {
+          "rank": 20,
+          "actualMedian": 121,
+          "predMzzbFixed": 541,
+          "predSmoothFixed": 344,
+          "predSmoothEra": 107
+        }
+      ]
+    }
+  }
+}

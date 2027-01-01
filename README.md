@@ -67,10 +67,15 @@
 │   ├── 后发版本.csv            # 800+ 条 BD-BOX / DVD-BOX / 再版增量与核查记录
 │   ├── nt_monthly.json         # Newtype Oricon 实卖月榜全史（BD 2009-12~2022-01 146 期 + DVD 2000-04~2013-03 156 期）
 │   └── 说明.txt                # 统计口径与字段说明
-└── research/
-    ├── chart_archive.csv       # 全部 2,025 张周榜／半年榜／年榜／NT 月榜扁平明细表
-    ├── coverage_weekly.csv     # 2011–2026 周榜覆盖率统计表
-    └── audit_2026.csv          # 2026 年作品核算记录
+├── research/
+│   ├── chart_archive.csv       # 全部 2,025 张周榜／半年榜／年榜／NT 月榜扁平明细表
+│   ├── coverage_weekly.csv     # 2011–2026 周榜覆盖率统计表
+│   └── audit_2026.csv          # 2026 年作品核算记录
+└── pt/                         # 2027 实时日亚动画 Pt 追踪站开源代码（不含私有密钥与运行库）
+    ├── pt.cjs / pt.html        # Pt 核心引擎（Sakura 平滑公式 + 动态自校准 + 实时看板）
+    ├── calibrate_pt.cjs        # 基于 39,506 条一手 Oricon 周榜的年代系数代理拟合脚本
+    ├── rakuten_storefront.cjs  # 乐天 Books 官方 API / 多店头信号同步脚本
+    └── build_whitelist.py      # kansou.me + Bangumi 动画白名单构建脚本
 ```
 
 ---
