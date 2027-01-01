@@ -1820,27 +1820,40 @@ function createPtService(options = {}) {
       .filter(d => !seasonFilter || seasonFilter === 'all' || d.season === seasonFilter)
       .sort((a, b) => ((a.thisRank ?? 1e9) - (b.thisRank ?? 1e9)) || a.asin.localeCompare(b.asin));
 
-    const focusWorkGroups = new Set();
+    // Determine each workGroup's primary tier so its Vol.2+ later volumes automatically track 1 tier lower:
+    //   Vol.1 in Top 100 (2h) -> Vol.2+ at 6h
+    //   Vol.1 in Hot/Near-release (6h) -> Vol.2+ at 24h
+    //   Vol.1 in Daily (24h) -> Vol.2+ not actively polled (passive Top 100 only)
+    const primaryWorkTier = new Map(); // workGroup -> 'top100' | 'hot' | 'daily'
+    const tierRank = { top100: 3, hot: 2, daily: 1 };
     for (const d of Object.values(state.discs)) {
       if (d.volumeRole === 'later_vol' || d.isWatchlist || d.isSeed) continue;
       const wg = d.workGroup || d.titleCn || d.title;
       if (!wg) continue;
       const actUnits = state.actuals?.[d.asin]?.actualUnits ?? 0;
+      const relDayP = epochDay(d.releaseDate);
+      const surplusP = relDayP != null && curDay != null ? relDayP - curDay : null;
       const bestEverRank = Object.values(d.days || {}).reduce((mn, rec) => {
         for (const rk of Object.values(rec.hours || {})) {
           if (rk != null && rk < mn) mn = rk;
         }
         return mn;
       }, d.thisRank ?? 1e9);
-      if (d.pinned || bestEverRank <= 100 || actUnits >= 1000) {
-        focusWorkGroups.add(wg);
-      }
+      let wt = 'daily';
+      if (d.pinned || bestEverRank <= 100 || actUnits >= 1000) wt = 'top100';
+      else if (bestEverRank <= 1000 || (surplusP != null && surplusP >= 0 && surplusP <= 14)) wt = 'hot';
+      const prevT = primaryWorkTier.get(wg);
+      if (!prevT || tierRank[wt] > tierRank[prevT]) primaryWorkTier.set(wg, wt);
     }
 
     for (const d of allDiscs) {
-      // Only actively poll primary volumes, UNLESS pinned or its work's primary qualified as a focus work (Top 100 / >=1000 actual)
+      // Later volumes downgrade 1 tier below their work's primary tier
       const wg = d.workGroup || d.titleCn || d.title;
-      const isPromotedLater = d.volumeRole === 'later_vol' && (d.pinned || (wg && focusWorkGroups.has(wg)));
+      const pTier = wg ? primaryWorkTier.get(wg) : null;
+      const laterIntervalH = d.volumeRole === 'later_vol'
+        ? (d.pinned ? 6 : (pTier === 'top100' ? 6 : (pTier === 'hot' ? 24 : null)))
+        : null;
+      const isPromotedLater = d.volumeRole === 'later_vol' && laterIntervalH != null;
       if (d.volumeRole === 'later_vol' && !isPromotedLater) continue;
       const relDay = epochDay(d.releaseDate);
       const surplusDays = relDay != null && curDay != null ? relDay - curDay : null;
@@ -1883,9 +1896,11 @@ function createPtService(options = {}) {
         countsByTier.T2_daily++;
       } else if (isPromotedLater) {
         tier = 'T2_later_promoted';
-        intervalH = 24;
-        reason = '热门作品续卷自动追踪（首卷进总榜Top100/高热）24h 档';
-        priority = 3;
+        intervalH = laterIntervalH;
+        reason = laterIntervalH === 6
+          ? '热门续卷降1档追踪（首卷Top100 → 6h 档）'
+          : '热门续卷降1档追踪（首卷6h高热 → 24h 档）';
+        priority = laterIntervalH === 6 ? 2 : 3;
         countsByTier.T2_later_promoted++;
       } else if (d.thisRank <= 1000 || (surplusDays != null && surplusDays <= 14)) {
         tier = 'T1_hot';

@@ -448,13 +448,22 @@ try {
   assert.equal(rosView.items[0].primaryAsin, 'B0VAR00001');
   assert.equal(rosView.items[0].thisRank, 80);
 
-  // Low-rank work's later_vol stays excluded, while Top-100 focus work's later_vol (B0VAR00003, Vol.1 #80) is auto-promoted
+  // 1-tier downgrade rule for later_vol:
+  //   Top-100 work's later_vol (B0VAR00003, Vol.1 #80) -> 6h
+  //   Hot work's later_vol (B0LOWV0002, Vol.1 #500) -> 24h
+  //   Daily work's later_vol (B0TAIL0002, Vol.1 #5000) -> excluded from active poll queue
   pt.upsertDiscMeta({ asin: 'B0LOWV0001', title: '低位テスト Vol.1 [Blu-ray]', work_group: '低位测试', season: '2026秋', release_date: '2027-03-01', volume_role: 'primary' });
   pt.upsertDiscMeta({ asin: 'B0LOWV0002', title: '低位テスト Vol.2 [Blu-ray]', work_group: '低位测试', season: '2026秋', release_date: '2027-04-01', volume_role: 'later_vol' });
-  pt.ingestSnapshot({ timestamp_iso: '2027-01-01T03:00:00Z', board: 'product_page', status: 'ok', items: [{ rank: 500, asin: 'B0LOWV0001', title: '低位テスト Vol.1 [Blu-ray]', release_date: '2027-03-01' }] });
-  const pq = pt.buildPollQueue({ limit: 20 });
-  assert.ok(pq.queue.every(x => x.asin !== 'B0LOWV0002'), 'Non-Top-100 later_vol must stay excluded from active poll queue');
-  assert.ok(pq.countsByTier.T2_later_promoted >= 1, 'Top-100 focus work later_vol (B0VAR00003) should auto-promote into T2_later_promoted');
+  pt.upsertDiscMeta({ asin: 'B0TAIL0001', title: '尾部テスト Vol.1 [Blu-ray]', work_group: '尾部测试', season: '2026秋', release_date: '2027-03-01', volume_role: 'primary' });
+  pt.upsertDiscMeta({ asin: 'B0TAIL0002', title: '尾部テスト Vol.2 [Blu-ray]', work_group: '尾部测试', season: '2026秋', release_date: '2027-04-01', volume_role: 'later_vol' });
+  pt.ingestSnapshot({ timestamp_iso: '2027-01-01T03:00:00Z', board: 'product_page', status: 'ok', items: [
+    { rank: 500, asin: 'B0LOWV0001', title: '低位テスト Vol.1 [Blu-ray]', release_date: '2027-03-01' },
+    { rank: 5000, asin: 'B0TAIL0001', title: '尾部テスト Vol.1 [Blu-ray]', release_date: '2027-03-01' },
+  ] });
+  const pq = pt.buildPollQueue({ limit: 30 });
+  assert.ok(pq.queue.every(x => x.asin !== 'B0TAIL0002'), 'Daily-tier work later_vol must stay excluded from active poll queue');
+  assert.ok(pq.queue.some(x => x.asin === 'B0LOWV0002' && x.tier === 'T2_later_promoted'), 'Hot-tier work later_vol should downgrade 1 tier to 24h');
+  assert.ok(pq.countsByTier.T2_later_promoted >= 2, 'Both Top-100 (6h) and Hot (24h) later_vol should be promoted 1 tier lower');
   const varInQueue = pq.queue.filter(x => x.asin === 'B0VAR00001' || x.asin === 'B0VAR00002');
   assert.ok(varInQueue.length <= 1, 'Shared variationGroup must only enqueue 1 representative ASIN');
 
