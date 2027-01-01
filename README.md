@@ -3,7 +3,7 @@
 > 收录 **4,343** 部作品卷均汇总、**34,461** 条分卷记录、**2,025** 张一手 Oricon 榜单（2011–2026 周榜、2009–2026 半年榜／年榜，以及 **2000-04 至 2022-01 全史 302 期 Newtype 月榜**）。
 >
 > - 在线主站：https://enbanuriage.top/
-> - 2027 实时日亚动画 Pt 追踪站：https://enbanuriage.top/pt
+> - 实时日亚动画 Pt 追踪站：https://enbanuriage.top/pt
 > - 静态网页镜像（GitHub Pages）：https://haoxiongliu.github.io/enban-uriage-archive/
 > - 纠错与反馈：https://github.com/haoxiongliu/enban-uriage-archive/issues/new
 
@@ -71,7 +71,7 @@
 │   ├── chart_archive.csv       # 全部 2,025 张周榜／半年榜／年榜／NT 月榜扁平明细表
 │   ├── coverage_weekly.csv     # 2011–2026 周榜覆盖率统计表
 │   └── audit_2026.csv          # 2026 年作品核算记录
-└── pt/                         # 2027 实时日亚动画 Pt 追踪站开源代码（不含私有密钥与运行库）
+└── pt/                         # 实时日亚动画 Pt 追踪站开源代码（不含私有密钥与运行库）
     ├── pt.cjs / pt.html        # Pt 核心引擎（Sakura 平滑公式 + 动态自校准 + 实时看板）
     ├── calibrate_pt.cjs        # 基于 39,506 条一手 Oricon 周榜的年代系数代理拟合脚本
     ├── rakuten_storefront.cjs  # 乐天 Books 官方 API / 多店头信号同步脚本
