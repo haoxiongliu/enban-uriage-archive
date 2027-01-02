@@ -327,7 +327,7 @@ let state = { tab: 'live', view: 'disc', calMed: 'BD', season: 'all', q: '', ptO
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 }
-function fmt(n) { return n == null ? '—' : Number(n).toLocaleString('en-US'); }
+function fmt(n) { return n == null ? '—' : String(Number(n)); }
 function rankDelta(cur, prev) {
   if (cur == null || prev == null || cur === prev) return '';
   const diff = prev - cur;
